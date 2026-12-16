@@ -6,9 +6,16 @@ Windows 11 작업 표시줄에서 선택한 도시의 현재 날씨와 기온을
 
 <p><img src="docs/images/tokyo-taskbar.png" width="140" alt="도쿄 기온 7°C를 표시하는 Windows 작업 표시줄 위젯"><br><img src="docs/images/tokyo-forecast.png" width="430" alt="도쿄의 현재 날씨, 대기질과 시간별 예보"></p>
 
-## Windows 설치 파일
+## Windows 설치와 첫 도시 선택
 
-Windows 11 x64용 설치 파일은 [GitHub Releases](https://github.com/ratsbomb/taskbar-weather/releases/latest)에서 확인할 수 있습니다. 해당 버전의 **Assets**에서 이름이 `_x64-setup.exe`로 끝나는 파일을 내려받아 실행하세요.
+1. [GitHub Releases](https://github.com/ratsbomb/taskbar-weather/releases/latest)의 **Assets**에서 이름이 `_x64-setup.exe`로 끝나는 Windows 11 x64 설치 파일을 내려받아 실행하세요.
+2. 처음 실행하면 **도시 선택** 화면이 자동으로 열립니다. 언어를 고른 뒤 도시 이름을 입력하세요. 예를 들어 아래 영문 화면에서는 `London`을 검색하고 **London · United Kingdom · England**를 선택하면 됩니다.
+
+   <img src="docs/images/first-launch.png" width="320" alt="언어 선택 버튼과 빈 도시 검색란이 있는 첫 실행 화면">
+
+3. 도시를 선택하면 작업 표시줄에 날씨 아이콘과 기온이 나타납니다. 아래는 촬영 당시 런던의 **흐림 · 12°C**를 표시한 위젯입니다. 위젯을 클릭하면 예보가 열리고, 다음 실행부터는 마지막으로 선택한 도시가 표시됩니다.
+
+   <img src="docs/images/london-taskbar.png" width="160" alt="구름 아이콘, 12°C, 웃는 대기질 아이콘이 표시된 런던 작업 표시줄 위젯">
 
 ## 도시 검색과 해외 예보
 

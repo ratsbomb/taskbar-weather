@@ -9,8 +9,15 @@ See your city's weather and temperature in the Windows 11 taskbar. The ring show
 ## Install and choose a city
 
 1. Open [GitHub Releases](https://github.com/ratsbomb/taskbar-weather/releases/latest). Under **Assets**, download the Windows 11 x64 installer ending in `_x64-setup.exe` and run it.
-2. On first launch, search for your city. Check the country and administrative region, then select a result. Weather Monitor remembers your choice the next time it starts.
-3. Open **Settings** to change cities, switch languages or start the widget at Windows sign-in. The interface supports English, Korean and Japanese. It follows your system language preference and falls back to English.
+2. The **Choose your city** screen opens automatically on first launch. Choose a language, then type a city name. For London in the UK, search for `London` and select **London · United Kingdom · England**.
+
+   <img src="docs/images/first-launch.png" width="320" alt="First launch with language options and an empty city search field">
+
+3. The taskbar widget shows the city's weather and temperature. In this London capture, the cloud icon and **12°C** show the conditions at the time. Click the widget to see the forecast. Your city is remembered on the next launch.
+
+   <img src="docs/images/london-taskbar.png" width="160" alt="London taskbar widget with a cloud icon, 12°C and a smiling air-quality indicator">
+
+Open **Settings** to change cities, switch languages or start the widget at Windows sign-in. The interface supports English, Korean and Japanese. It follows your system language preference and falls back to English.
 
 ## Forecasts and air quality
 
