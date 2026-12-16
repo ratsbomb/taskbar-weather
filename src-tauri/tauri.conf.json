@@ -1,0 +1,52 @@
+{
+  "productName": "Weather Monitor",
+  "identifier": "local.weathermonitor.desktop",
+  "version": "0.1.6",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "node node_modules/vite/bin/vite.js",
+    "beforeBuildCommand": "node scripts/build.mjs"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "details",
+        "title": "Weather Monitor",
+        "width": 430,
+        "height": 620,
+        "visible": false,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "deskband11lib.dll"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English","Korean","Japanese"],
+        "displayLanguageSelector": true,
+        "installerHooks": "installer.nsh"
+      }
+    }
+  }
+}
+
