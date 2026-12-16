@@ -1,7 +1,7 @@
 {
   "productName": "Weather Monitor",
   "identifier": "local.weathermonitor.desktop",
-  "version": "0.1.6",
+  "version": "0.3.3",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -36,9 +36,11 @@
     "icon": [
       "icons/icon.ico"
     ],
-    "resources": [
-      "deskband11lib.dll"
-    ],
+    "resources": {
+      "deskband11lib.dll": "deskband11lib.dll",
+      "../LICENSE": "LICENSE.txt",
+      "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

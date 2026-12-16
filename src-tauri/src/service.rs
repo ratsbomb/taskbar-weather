@@ -68,49 +68,92 @@ fn read_key(path: &Path) -> Option<String> {
     Some(key.trim().to_owned()).filter(|s| !s.is_empty())
 }
 #[tauri::command]
-pub async fn air_quality(app: tauri::AppHandle) -> Result<crate::air::Observation, String> {
+pub async fn air_quality(
+    app: tauri::AppHandle,
+    region: String,
+) -> Result<crate::air::Observation, String> {
+    let city = crate::city::City::parse(&region)?;
+    if city.country_code != "KR" {
+        return tauri::async_runtime::spawn_blocking(move || crate::air::global(&city))
+            .await
+            .map_err(|_| "대기질 조회 작업 실패")?;
+    }
     let key = read_key(&config(&app)?).ok_or("설정 파일에 serviceKey를 입력하세요.")?;
-    tauri::async_runtime::spawn_blocking(move || crate::air::fetch(&key))
+    tauri::async_runtime::spawn_blocking(move || crate::air::fetch(&key, city.area().5))
         .await
         .map_err(|_| "대기질 조회 작업 실패")?
 }
 #[tauri::command]
-pub fn has_key(app:tauri::AppHandle)->Result<bool,String>{
+pub fn has_key(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(read_key(&config(&app)?).is_some())
 }
-fn persist_key(path:&Path, input:&str)->Result<(),String>{
-    let key=input.trim();
-    if key.is_empty() || key.len()>1024 || key.chars().any(char::is_whitespace) {return Err("invalidKey".into())}
-    let mut pending=tempfile::NamedTempFile::new_in(path.parent().ok_or("saveFailed")?).map_err(|_|"saveFailed")?;
-    serde_json::to_writer_pretty(&mut pending,&serde_json::json!({"serviceKey":key})).map_err(|_|"saveFailed")?;
-    pending.as_file().sync_all().map_err(|_|"saveFailed")?;
-    pending.persist(path).map_err(|_|"saveFailed")?;
+fn persist_key(path: &Path, input: &str) -> Result<(), String> {
+    let key = input.trim();
+    if key.is_empty() || key.len() > 1024 || key.chars().any(char::is_whitespace) {
+        return Err("invalidKey".into());
+    }
+    let mut pending = tempfile::NamedTempFile::new_in(path.parent().ok_or("saveFailed")?)
+        .map_err(|_| "saveFailed")?;
+    serde_json::to_writer_pretty(&mut pending, &serde_json::json!({"serviceKey":key}))
+        .map_err(|_| "saveFailed")?;
+    pending.as_file().sync_all().map_err(|_| "saveFailed")?;
+    pending.persist(path).map_err(|_| "saveFailed")?;
     Ok(())
 }
 #[tauri::command]
-pub async fn save_key(app:tauri::AppHandle,key:String)->Result<(),String>{
-    let service=app.state::<Service>();
-    let mut entries=service.0.lock().await;
-    persist_key(&config(&app)?,&key)?;
-    for entry in entries.values_mut(){entry.next=0;entry.attempt=0;entry.limited=false;}
+pub async fn save_key(app: tauri::AppHandle, key: String) -> Result<(), String> {
+    let service = app.state::<Service>();
+    let mut entries = service.0.lock().await;
+    persist_key(&config(&app)?, &key)?;
+    for entry in entries.values_mut() {
+        entry.next = 0;
+        entry.attempt = 0;
+        entry.limited = false;
+    }
     Ok(())
 }
 #[tauri::command]
-pub async fn check_services(app:tauri::AppHandle,key:Option<String>)->Result<[Option<String>;3],String>{
-    let candidate=key.as_deref().unwrap_or("").trim();
-    let key=if candidate.is_empty(){read_key(&config(&app)?).ok_or("missingKey")?}else{candidate.to_string()};
-    tauri::async_runtime::spawn_blocking(move||{
-        let [short,mid]=crate::weather::check_weather(&key);
-        [short,mid,crate::air::fetch(&key).err()]
-    }).await.map_err(|_|"checkFailed".into())
+pub async fn check_services(
+    app: tauri::AppHandle,
+    key: Option<String>,
+) -> Result<[Option<String>; 3], String> {
+    let candidate = key.as_deref().unwrap_or("").trim();
+    let key = if candidate.is_empty() {
+        read_key(&config(&app)?).ok_or("missingKey")?
+    } else {
+        candidate.to_string()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let [short, mid] = crate::weather::check_weather(&key);
+        [short, mid, crate::air::fetch(&key, "서초구").err()]
+    })
+    .await
+    .map_err(|_| "checkFailed".into())
 }
 #[tauri::command]
-pub fn open_service(id:&str)->Result<(),String>{
-    if !matches!(id,"15084084"|"15059468"|"15073861"){return Err("linkFailed".into())}
-    let url:Vec<u16>=format!("https://www.data.go.kr/data/{id}/openapi.do").encode_utf16().chain(Some(0)).collect();
-    use windows_sys::{core::w,Win32::UI::Shell::ShellExecuteW};
-    let result=unsafe{ShellExecuteW(std::ptr::null_mut(),w!("open"),url.as_ptr(),std::ptr::null(),std::ptr::null(),1)};
-    if result as isize<=32{return Err("linkFailed".into())} Ok(())
+pub fn open_service(id: &str) -> Result<(), String> {
+    if !matches!(id, "15084084" | "15059468" | "15073861") {
+        return Err("linkFailed".into());
+    }
+    let url: Vec<u16> = format!("https://www.data.go.kr/data/{id}/openapi.do")
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    use windows_sys::{core::w, Win32::UI::Shell::ShellExecuteW};
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            w!("open"),
+            url.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    if result as isize <= 32 {
+        return Err("linkFailed".into());
+    }
+    Ok(())
 }
 fn retry(failures: u32) -> i64 {
     (60i64 << failures.saturating_sub(1).min(4)).min(900)
@@ -121,7 +164,15 @@ impl Entry {
     }
 }
 fn cache_file(app: &tauri::AppHandle, region: &str) -> Result<PathBuf, String> {
-    grid(region).ok_or("지원하지 않는 지역")?;
+    let city = crate::city::City::parse(region)?;
+    let region = if grid(region).is_some() {
+        region.to_owned()
+    } else {
+        format!(
+            "{}-{:.5}-{:.5}",
+            city.country_code, city.latitude, city.longitude
+        )
+    };
     Ok(app
         .path()
         .app_cache_dir()
@@ -140,7 +191,8 @@ pub async fn forecast(
     region: String,
     force: bool,
 ) -> Result<Snapshot, String> {
-    let grid = grid(&region).ok_or("지원하지 않는 지역")?;
+    let city = crate::city::City::parse(&region)?;
+    let grid = grid(&region).unwrap_or_else(|| city.grid());
     let path = config(&app)?;
     let now = || {
         SystemTime::now()
@@ -166,14 +218,20 @@ pub async fn forecast(
         }
     });
     let key = read_key(&path).unwrap_or_default();
-    let message = if key.is_empty() {
+    let message = if city.country_code == "KR" && key.is_empty() {
         "설정 파일에 serviceKey를 입력한 뒤 새로고침하세요.".to_string()
     } else {
         if state.due(requested, force) {
             let key = key.to_string();
-            match tauri::async_runtime::spawn_blocking(move || Kma.fetch(&key, grid))
-                .await
-                .map_err(|_| "조회 작업 실패")?
+            match tauri::async_runtime::spawn_blocking(move || {
+                if city.country_code == "KR" {
+                    Kma(city.area()).fetch(&key, grid)
+                } else {
+                    crate::city::global(&city)
+                }
+            })
+            .await
+            .map_err(|_| "조회 작업 실패")?
             {
                 Ok(data) => {
                     if let Some(dir) = cache.parent() {
@@ -216,10 +274,14 @@ pub async fn forecast(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]fn save_and_replace_local_key(){
-        let dir=tempfile::tempdir().unwrap(); let path=dir.path().join("weather.local.json");
-        persist_key(&path," old ").unwrap();persist_key(&path,"new").unwrap();
-        assert!(persist_key(&path," ").is_err());assert_eq!(read_key(&path).as_deref(),Some("new"));
+    #[test]
+    fn save_and_replace_local_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("weather.local.json");
+        persist_key(&path, " old ").unwrap();
+        persist_key(&path, "new").unwrap();
+        assert!(persist_key(&path, " ").is_err());
+        assert_eq!(read_key(&path).as_deref(), Some("new"));
     }
     #[test]
     fn capped_retry() {

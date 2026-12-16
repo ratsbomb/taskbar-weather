@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [switch]$RequireRunning, [switch]$CaptureMotion)
+﻿param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [switch]$RequireRunning, [switch]$CaptureMotion, [switch]$CheckFavoriteWheel)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName UIAutomationClient
@@ -66,14 +66,15 @@ function Save-Window($Handle,$Name) {
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
     Write-Output "$Name rendered at ${width}x${height}"
 }
+$cityPattern=if($CheckFavoriteWheel){'.+ · .+°C'}else{'(?:방배3동|Bangbae 3-dong|方背3洞).*°C'}
 $deadline=(Get-Date).AddSeconds(60)
 do {
     $widget=[MonitorWindow]::Widget()
     if ($widget -ne [IntPtr]::Zero) {
         $root=[Windows.Automation.AutomationElement]::FromHandle($widget)
         $condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)
-        $button=$root.FindAll([Windows.Automation.TreeScope]::Descendants,$condition) | Where-Object { $_.Current.Name -match '방배3동.*°C' } | Select-Object -First 1
-        if ($button -and $button.Current.Name -match '방배3동.*°C') { break }
+        $button=$root.FindAll([Windows.Automation.TreeScope]::Descendants,$condition) | Where-Object { $_.Current.Name -match $cityPattern } | Select-Object -First 1
+        if ($button -and $button.Current.Name -match $cityPattern) { break }
     }
     Start-Sleep -Milliseconds 500
 } while ((Get-Date) -lt $deadline)
@@ -105,7 +106,7 @@ if ($CaptureMotion) {
     try {$encoder.Save($file)} finally {$file.Dispose()}
     Write-Output "Distinct widget frames: $(($hashes | Sort-Object -Unique).Count)"
 }
-if (!$button -or $button.Current.Name -notmatch '방배3동.*°C') { throw 'Live weather button missing' }
+if (!$button -or $button.Current.Name -notmatch $cityPattern) { throw 'Live weather button missing' }
 Write-Output $button.Current.Name
 $rect = New-Object MonitorWindow+Rect
 [void][MonitorWindow]::GetWindowRect($widget,[ref]$rect)
@@ -119,6 +120,41 @@ if ($hit -ne $widget -and ![MonitorWindow]::IsChild($widget,$hit)) { throw "Ring
 try {
     if (![MonitorWindow]::SetCursorPos($point.X,$point.Y)) { throw 'Cannot move test pointer' }
     Start-Sleep -Milliseconds 150
+    if ($CheckFavoriteWheel) {
+        # Start on a saved city with at least one other favorite.
+        $originalCity=($button.Current.Name -split ' · ')[0]
+        foreach ($delta in @(-120,120)) {
+            [void][MonitorWindow]::SetCursorPos($point.X,$point.Y)
+            $wheelBits=[BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$delta),0)
+            [MonitorWindow]::mouse_event(0x800,0,0,$wheelBits,[UIntPtr]::Zero)
+            $deadline=(Get-Date).AddSeconds(15)
+            do {
+                Start-Sleep -Milliseconds 150
+                if ([MonitorWindow]::Details($instance.Id) -ne [IntPtr]::Zero) { throw 'Wheel opened the popup' }
+                $city=($button.Current.Name -split ' · ')[0]
+                $changed=if($delta -lt 0){$city -ne $originalCity}else{$city -eq $originalCity}
+            } while (!$changed -and (Get-Date) -lt $deadline)
+            if (!$changed) { throw "Favorite wheel failed at $delta ($city)" }
+            Write-Output "Wheel $delta selected $city with popup closed"
+            Save-Window $widget "wheel-city-$delta"
+            Start-Sleep -Milliseconds 800
+        }
+        Save-Window $widget wheel-last-city
+        Start-Sleep -Milliseconds 900
+        Save-Window $widget wheel-weather
+        [void][MonitorWindow]::SetCursorPos($point.X,($rect.Top-160))
+        Start-Sleep -Milliseconds 600
+        Save-Window $widget hover-off
+        [void][MonitorWindow]::SetCursorPos($point.X,$point.Y)
+        Start-Sleep -Milliseconds 250
+        Save-Window $widget hover-on
+        $colors=foreach ($frame in 'hover-off','hover-on') {
+            $image=[Drawing.Bitmap]::new((Join-Path $OutputDirectory "$frame.png"))
+            try { $image.GetPixel(10,[int]($image.Height/2)).ToArgb() } finally { $image.Dispose() }
+        }
+        if($colors[0] -eq $colors[1]) {throw 'Widget background did not change on hover'}
+    }
+    [void][MonitorWindow]::SetCursorPos($point.X,$point.Y)
     [MonitorWindow]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
     Start-Sleep -Milliseconds 100
     [MonitorWindow]::mouse_event(4,0,0,0,[UIntPtr]::Zero)

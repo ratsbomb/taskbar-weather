@@ -4,12 +4,15 @@ import {invoke} from '@tauri-apps/api/core'
 import {getCurrentWindow} from '@tauri-apps/api/window'
 import WeatherGlyph from './WeatherGlyph.vue'
 import AirQuality from './AirQuality.vue'
+import ConnectionSettings from './ConnectionSettings.vue'
+import {t,locale,languages,languageKey,preferredLanguage,setLanguage,conditionLabel,messageLabel,formatHour,formatDay,updated} from './i18n'
 import DustFace from './DustFace.vue'
-import {airKey,airGrade,readAir,type Observation} from './air'
-import {outlook, icon, tone, regions, type Snapshot} from './model'
+import LanguageFlag from './LanguageFlag.vue'
+import {airKey,airGrade,readAir,emptyAir,type Observation} from './air'
+import {outlook, icon, motion, tone, regions, type Snapshot} from './model'
 const desktop='__TAURI_INTERNALS__' in window
 const details=!desktop || getCurrentWindow().label==='details'
-const place=ref(localStorage.getItem('region') || regions[0])
+const place=ref(localStorage.getItem('region') || '')
 const tabs=['hourly','weekly'] as const
 type ForecastTab=typeof tabs[number]
 const activeTab=ref<ForecastTab>(localStorage.getItem('forecast-tab')==='weekly'?'weekly':'hourly')
@@ -30,28 +33,101 @@ function tabKey(event:KeyboardEvent){
   document.getElementById(target+'-tab')?.focus()
 }
 const settings=ref(false), query=ref(''), enabled=ref(false), busy=ref(false)
-const air=ref(readAir())
-let airPending=false
-async function refreshAir(){
-  if(!desktop || !details || airPending)return
-  airPending=true
+interface City {name:string;admin1:string;country_code:string;latitude:number;longitude:number}
+function parseCity(region:string):City|null {
+  try {const c=JSON.parse(region);return c && typeof c.name==='string' && typeof c.country_code==='string' && Number.isFinite(c.latitude)&&Number.isFinite(c.longitude)?c:null}catch{return null}
+}
+const city=computed(()=>parseCity(place.value))
+const domestic=computed(()=>!city.value || city.value.country_code==='KR')
+const placeName=computed(()=>city.value?.name ?? t(place.value))
+function context(c:City){
+  const country=new Intl.DisplayNames([locale.value],{type:'region'}).of(c.country_code)
+  return [country,c.admin1].filter(Boolean).join(' · ')
+}
+const favoritesKey='favorite-regions-v1'
+function regionId(region:string){
+  const c=parseCity(region)
+  return c ? [c.country_code,c.latitude,c.longitude].join('/') : region
+}
+function readFavorites():string[]{
   try{
-    const observation=await invoke<Observation>('air_quality')
+    const saved:unknown=JSON.parse(localStorage.getItem(favoritesKey) ?? '[]')
+    if(!Array.isArray(saved))return []
+    return saved.filter((item):item is string=>{
+      if(typeof item!=='string')return false
+      const c=parseCity(item)
+      return regions.includes(item) || !!c && /^[A-Z]{2}$/.test(c.country_code)
+    })
+  }catch{return []}
+}
+const favorites=ref(readFavorites())
+const selectedId=computed(()=>regionId(place.value))
+const isFavorite=computed(()=>favorites.value.some(item=>regionId(item)===selectedId.value))
+function toggleFavorite(){
+  favorites.value=isFavorite.value
+    ? favorites.value.filter(item=>regionId(item)!==selectedId.value)
+    : [...favorites.value,place.value]
+  localStorage.setItem(favoritesKey,JSON.stringify(favorites.value))
+}
+function favoriteName(region:string){
+  const c=parseCity(region)
+  return c ? c.name+' · '+c.country_code : t(region)
+}
+const matches=ref<City[]>([]),searchStatus=ref('')
+const showWheelCity=ref(false)
+let wheelCityTimer:ReturnType<typeof setTimeout>|undefined
+function cycleFavorite(steps:number){
+  const saved=readFavorites()
+  if(!saved.length || !Number.isInteger(steps) || !steps)return
+  const current=saved.findIndex(item=>regionId(item)===selectedId.value)
+  const start=current<0 && steps<0 ? 0 : current
+  const next=((start+steps)%saved.length+saved.length)%saved.length
+  if(regionId(saved[next])===selectedId.value)return
+  choose(saved[next])
+  showWheelCity.value=true
+  wheelCityTimer=setTimeout(()=>{showWheelCity.value=false},1500)
+}
+const pickingCity=computed(()=>settings.value || !place.value)
+watch([query,locale,pickingCity],([input,lang,open],_,onCleanup)=>{
+  matches.value=[];searchStatus.value=''
+  if(!open || input.trim().length<2 || !desktop)return
+  let active=true
+  searchStatus.value='검색 중…'
+  const timer=setTimeout(async()=>{
+    try{const cities=await invoke<City[]>('search_cities',{name:input.trim(),language:lang})
+      if(active){matches.value=cities;searchStatus.value=''}
+    }catch{if(active)searchStatus.value='도시 검색 연결 실패'}
+  },300)
+  onCleanup(()=>{active=false;clearTimeout(timer)})
+})
+function savedAir(){return localStorage.getItem('air-region')===place.value?readAir():emptyAir}
+const air=ref(savedAir())
+let airRequest=0
+async function refreshAir(){
+  if(!place.value || !desktop || !details)return
+  const region=place.value,id=++airRequest
+  try{
+    const observation=await invoke<Observation>('air_quality',{region})
+    if(region!==place.value || id!==airRequest)return
     air.value={observation,message:'',fetched:Date.now()}
-  }catch(e){air.value={...air.value,message:String(e)}}
-  finally{airPending=false}
+  }catch(e){
+    if(region!==place.value || id!==airRequest)return
+    air.value={...air.value,message:String(e)}
+  }
+  localStorage.setItem('air-region',region)
   localStorage.setItem(airKey,JSON.stringify(air.value))
 }
-const choices=computed(()=>regions.filter(r=>('서울특별시 서초구 '+r).includes(query.value.trim())))
+const choices=computed(()=>regions.filter(r=>('서울특별시 서초구 '+r+' '+t('서울특별시 · 서초구')+' '+t(r)).toLowerCase().includes(query.value.trim().toLowerCase())))
 const now=ref(Date.now()), result=ref<Snapshot>({data:null,message:'',config:''})
 const view=computed(()=>outlook(result.value.data,now.value))
 const temp=(n:number|null)=>n==null?'—':Math.round(n)+'°'
 const pct=(n:number|null)=>n==null?'—':n+'%'
 const grade=computed(()=>airGrade(air.value,now.value))
 const title=computed(()=>{
-  const weather=place.value+' · '+view.value.text+' · '+(view.value.temp==null?'기온 정보 없음':temp(view.value.temp)+'C')+' · 강수 '+(view.value.pop==null?'정보 없음':pct(view.value.pop))
+  if(!place.value)return t('도시 선택')
+  const weather=placeName.value+' · '+conditionLabel(view.value.text)+' · '+(view.value.temp==null?t('기온 정보 없음'):temp(view.value.temp)+'C')+' · '+t('강수 확률')+' '+(view.value.pop==null?t('정보 없음'):pct(view.value.pop))
   const obs=air.value.observation
-  return weather+' · 미세먼지 '+grade.value+(obs?' (PM10 '+obs.pm10.status+', PM2.5 '+obs.pm25.status+' · '+obs.time+')':'')
+  return weather+' · '+t('미세먼지')+' '+t(grade.value)+(obs?' (PM10 '+t(obs.pm10.status)+', PM2.5 '+t(obs.pm25.status)+' · '+obs.time+' '+(obs.timezone ?? 'KST')+')':'')
 })
 const scale=computed(()=>{const v=view.value.days.flatMap(d=>[d.min,d.max]).filter(n=>n!=null);return [Math.min(...v),Math.max(...v)]})
 function position(n:number){const [lo,hi]=scale.value;return hi===lo?50:100*(n-lo)/(hi-lo)}
@@ -59,7 +135,7 @@ let seq=0
 async function refresh(force=false){
   const region=place.value, id=++seq
   now.value=Date.now()
-  if(!desktop)return
+  if(!desktop || !region)return
   busy.value=true
   try{
     if(!result.value.data){
@@ -71,19 +147,49 @@ async function refresh(force=false){
   catch(e){if(id===seq)result.value={...result.value,message:String(e)}}
   finally{if(id===seq)busy.value=false}
 }
-function choose(name:string){
-  place.value=name; localStorage.setItem('region',name);settings.value=false;result.value={data:null,message:'',config:''};void refresh()
+function selectRegion(name:string){
+  query.value=''
+  settings.value=false
+  if(name===place.value)return
+  clearTimeout(wheelCityTimer)
+  showWheelCity.value=false
+  airRequest++
+  place.value=name
+  air.value=savedAir()
+  result.value={data:null,message:'',config:''}
+  void refreshAir()
+  void refresh()
 }
-function sync(e:StorageEvent){if(e.key===airKey)air.value=readAir();if(e.key==='region' && e.newValue && e.newValue!==place.value)choose(e.newValue);if(e.key==='refreshed')void refresh()}
+function choose(name:string){
+  localStorage.setItem('region',name)
+  selectRegion(name)
+}
+function sync(e:StorageEvent){
+  if(e.key===languageKey)locale.value=preferredLanguage()
+  if(e.key===airKey)air.value=savedAir()
+  if(e.key===favoritesKey)favorites.value=readFavorites()
+  if(e.key==='region')selectRegion(localStorage.getItem('region') || '')
+  if(e.key==='refreshed')void refresh()
+}
 async function manual(){void refreshAir();await refresh(true);localStorage.setItem('refreshed',String(Date.now()))}
 function close(){if(desktop)void invoke('dismiss_details')}
-function key(e:KeyboardEvent){if(e.key==='Escape')close()}
+function key(e:KeyboardEvent){
+  if(e.key!=='Escape' || e.isComposing)return
+  if(settings.value)settings.value=false
+  else close()
+}
 async function changeStartup(){try{await invoke('set_startup',{enabled:!enabled.value});enabled.value=!enabled.value}catch(e){result.value.message=String(e)}}
 function focus(){if(details)void refresh()}
 let timer:ReturnType<typeof setInterval>
 let airTimer:ReturnType<typeof setInterval>
+let wheelListener:Promise<()=>void>|undefined
+const widgetHovered=ref(false)
+let hoverListener:Promise<()=>void>|undefined
 onMounted(()=>{
   document.body.classList.toggle('widget',!details)
+  if(desktop && !details)wheelListener=getCurrentWindow().listen<number>('favorite-wheel',e=>cycleFavorite(e.payload))
+  if(desktop && !details)hoverListener=getCurrentWindow().listen<boolean>('widget-hover',e=>{widgetHovered.value=e.payload})
+  if(desktop && !details && !place.value)void invoke('toggle_details',{showOnly:true})
   void refresh()
   if(details){void refreshAir();airTimer=setInterval(refreshAir,15*60_000)}
   if(desktop && details)void invoke<boolean>('startup').then(v=>enabled.value=v)
@@ -92,30 +198,52 @@ onMounted(()=>{
 })
 onUnmounted(()=>{clearInterval(timer);clearInterval(airTimer);window.removeEventListener('storage',sync);window.removeEventListener('keydown',key);window.removeEventListener('focus',focus)})
 watch(title,t=>{if(desktop && !details)void invoke('tooltip',{text:t})},{immediate:true})
+onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>stop());void hoverListener?.then(stop=>stop())})
 </script>
 <template>
-<button v-if="!details" class="badge" :title="title" :aria-label="title" @click="invoke('toggle_details')">
+<button v-if="!details" class="badge" :class="{'is-hovered':widgetHovered}" :title="title" :aria-label="title" @click="invoke('toggle_details')">
+ <span v-if="showWheelCity" class="wheel-city" dir="auto">{{placeName}}</span>
+ <template v-else>
  <span class="ring" :class="tone(view.pop)" :style="{'--fill':(view.pop ?? 0)+'%'}"><WeatherGlyph :text="view.text"/></span><b>{{temp(view.temp)}}<small v-if="view.temp!=null">C</small></b>
  <DustFace :grade="grade"/>
+ </template>
 </button>
 <main v-else>
-<header><div><small>서울특별시 · 서초구</small><h1>{{place}}</h1></div><nav><button aria-label="설정" title="설정" @click="settings=!settings">⚙</button><button aria-label="닫기" @click="close">×</button></nav></header>
-<section v-if="settings" class="settings"><h2>설정</h2><label>지역 검색<input v-model="query" placeholder="동 이름 입력"></label><button v-for="r in choices" :key="r" @click="choose(r)">서울 서초구 {{r}}</button><p v-if="!choices.length">일치하는 지역이 없습니다.</p>
-<label><input type="checkbox" :checked="enabled" @change="changeStartup"> Windows 로그인 시 시작</label><small>API 키 설정 파일</small><code>{{result.config}}</code><button @click="invoke('quit')">앱 종료</button></section>
+<header :class="{'settings-header':settings}">
+  <div v-if="place"><small>{{city?context(city):t('서울특별시 · 서초구')}}</small><h1>{{placeName}}</h1></div>
+  <h1 v-else>{{t('도시 선택')}}</h1>
+  <nav>
+    <button v-if="settings" class="back-weather" @click="settings=false"><span aria-hidden="true">←</span> {{t('날씨로 돌아가기')}}</button>
+    <button v-else-if="place" :aria-label="t('설정')" :title="t('설정')" @click="settings=true">⚙</button>
+    <button :aria-label="t('닫기')" @click="close">×</button>
+  </nav>
+</header>
+<section v-if="pickingCity" class="settings"><h2 v-if="place">{{t('설정')}}</h2><div>{{t('언어')}}</div>
+<div class="languages" role="group" :aria-label="t('언어')"><button v-for="(name,code) in languages" :key="code" :lang="code" :aria-pressed="locale===code" @click="setLanguage(code)"><LanguageFlag :language="code"/>{{name}}</button></div>
+
+<label>{{t('지역 검색')}}<input v-model="query" :placeholder="t('도시 또는 동 이름')"></label><button v-for="r in (place || query.trim() ? choices : [])" :key="r" @click="choose(r)">{{t('서울특별시 · 서초구')}} · {{t(r)}}</button><button v-for="c in matches" :key="JSON.stringify(c)" @click="choose(JSON.stringify(c))">{{c.name}} · {{context(c)}}</button><small>GeoNames · Open-Meteo</small><p v-if="searchStatus" role="status">{{t(searchStatus)}}</p><p v-else-if="query.trim().length>=2 && !choices.length && !matches.length">{{t('일치하는 지역이 없습니다.')}}</p>
+<template v-if="place"><ConnectionSettings @saved="manual"/>
+<label><input type="checkbox" :checked="enabled" @change="changeStartup"> {{t('Windows 로그인 시 시작')}}</label><button @click="invoke('quit')">{{t('앱 종료')}}</button></template></section>
 <template v-else>
-<section class="current"><div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{view.text}}</span></div>
-<div class="metrics"><span>강수 확률 <b>{{pct(view.pop)}}</b></span><span>습도 <b>{{pct(view.humidity)}}</b></span><span>바람 <b>{{view.wind==null?'—':view.wind+' m/s'}}</b></span><span>체감 <b>{{temp(view.feels)}}</b></span></div></section>
-<aside v-if="result.message" role="status">{{result.message}} <small v-if="result.data && now/1000-result.data.updated>=900">저장된 예보 표시</small><code v-if="result.message.includes('serviceKey')">{{result.config}}</code></aside>
-<AirQuality :observation="air.observation" :message="air.message"/>
-<div class="forecast-tabs" role="tablist" aria-label="예보 기간" @keydown="tabKey">
-  <button v-for="tab in tabs" :key="tab" role="tab" :id="tab+'-tab'" :aria-selected="activeTab===tab" :aria-controls="tab+'-panel'" :tabindex="activeTab===tab?0:-1" @click="selectTab(tab)">{{tab==='hourly'?'시간별 예보':'주간 날씨'}}</button>
+<div class="favorites" role="group" :aria-label="t('즐겨찾기')">
+  <button class="favorite-toggle" :aria-pressed="isFavorite" @click="toggleFavorite">
+    <span aria-hidden="true">{{isFavorite?'★':'☆'}}</span> {{t(isFavorite?'즐겨찾기 해제':'즐겨찾기 추가')}}
+  </button>
+  <button v-for="item in favorites" :key="regionId(item)" :aria-current="regionId(item)===selectedId?'location':undefined" :title="parseCity(item)?.admin1" @click="choose(item)">{{favoriteName(item)}}</button>
 </div>
-<section id="hourly-panel" role="tabpanel" aria-labelledby="hourly-tab" :hidden="activeTab!=='hourly'" tabindex="0"><div class="hours" aria-label="24시간 예보"><div v-for="(h,i) in view.hours" :key="i"><small>{{i===0?'지금':h.hour+'시'}}</small><i :title="h.text">{{icon(h.text)}}</i><b>{{temp(h.temp)}}</b><small>{{pct(h.pop)}}</small></div></div></section>
-<section id="weekly-panel" role="tabpanel" aria-labelledby="weekly-tab" :hidden="activeTab!=='weekly'" tabindex="0"><div class="weeklabels"><span>날짜</span><span>오전</span><span>오후</span><span>최저 · 최고</span></div>
-<div v-for="(d,i) in view.days" :key="d.date" class="day"><div><b>{{i===0?'오늘':d.weekday+'요일'}}</b><small>{{Number(d.date.slice(4,6))}}.{{d.date.slice(6)}}</small></div>
-<div v-for="(p,j) in [d.am,d.pm]" :key="j" class="half" :title="p.text"><span>{{icon(p.text)}} {{p.text}}</span><small>{{pct(p.pop)}}</small></div>
+<section class="current" :data-sky="motion(view.text)"><div class="sky-scene" aria-hidden="true"><i></i></div><div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{conditionLabel(view.text)}}</span></div>
+<div class="metrics"><span>{{t('강수 확률')}} <b>{{pct(view.pop)}}</b></span><span>{{t('습도')}} <b>{{pct(view.humidity)}}</b></span><span>{{t('바람')}} <b>{{view.wind==null?'—':view.wind+' m/s'}}</b></span><span>{{t('체감')}} <b>{{temp(view.feels)}}</b></span></div></section>
+<aside v-if="result.message" role="status">{{messageLabel(result.message)}} <small v-if="result.data && now/1000-result.data.updated>=900">{{t('저장된 예보 표시')}}</small><code v-if="result.message.includes('serviceKey')">{{result.config}}</code></aside>
+<AirQuality :grade="grade" :modeled="!domestic" :observation="air.observation" :message="air.message"/>
+<div class="forecast-tabs" role="tablist" :aria-label="t('예보 기간')" @keydown="tabKey">
+  <button v-for="tab in tabs" :key="tab" role="tab" :id="tab+'-tab'" :aria-selected="activeTab===tab" :aria-controls="tab+'-panel'" :tabindex="activeTab===tab?0:-1" @click="selectTab(tab)">{{t(tab==='hourly'?'시간별 예보':'주간 날씨')}}</button>
+</div>
+<section id="hourly-panel" role="tabpanel" aria-labelledby="hourly-tab" :hidden="activeTab!=='hourly'" tabindex="0"><div class="hours" :aria-label="t('24시간 예보')"><div v-for="(h,i) in view.hours" :key="i"><small>{{i===0?t('지금'):formatHour(h.hour)}}</small><i :title="conditionLabel(h.text)">{{icon(h.text)}}</i><b>{{temp(h.temp)}}</b><small>{{pct(h.pop)}}</small></div></div></section>
+<section id="weekly-panel" role="tabpanel" aria-labelledby="weekly-tab" :hidden="activeTab!=='weekly'" tabindex="0"><div class="weeklabels"><span>{{t('날짜')}}</span><span>{{t('오전')}}</span><span>{{t('오후')}}</span><span>{{t('최저 · 최고')}}</span></div>
+<div v-for="(d,i) in view.days" :key="d.date" class="day"><div><b>{{i===0?t('오늘'):formatDay(d.date,{weekday:'short'})}}</b><small>{{formatDay(d.date,{month:'numeric',day:'numeric'})}}</small></div>
+<div v-for="(p,j) in [d.am,d.pm]" :key="j" class="half" :title="conditionLabel(p.text)"><span>{{icon(p.text)}} {{conditionLabel(p.text)}}</span><small>{{pct(p.pop)}}</small></div>
 <div class="range"><span>{{temp(d.min)}} / {{temp(d.max)}}</span><div><i v-if="d.min!=null && d.max!=null" :style="{left:position(d.min)+'%',width:Math.max(3,position(d.max)-position(d.min))+'%'}"></i></div></div></div>
-<small>중기예보 권역 · 서울·인천·경기 / 기온 · 서울</small></section></template>
-<footer><small :title="result.data?.basis">기상청 · {{result.data?Math.max(0,Math.floor((now/1000-result.data.updated)/60))+'분 전 갱신':'수신 대기'}}</small><button :disabled="busy" @click="manual">{{busy?'조회 중…':'↻ 새로고침'}}</button></footer>
+<small>{{city?(domestic?t('중기예보 기준 도시')+' · '+(result.data?.basis.split(' · ')[1] ?? '—'):result.data?.basis):t('중기예보 권역 · 서울·인천·경기 / 기온 · 서울')}}</small></section></template>
+<footer v-if="place"><small :title="result.data?.basis">{{domestic?t('기상청'):'Open-Meteo'}} · {{result.data?updated(Math.max(0,Math.floor((now/1000-result.data.updated)/60))):t('수신 대기')}}</small><button :disabled="busy" @click="manual">{{busy?t('조회 중…'):'↻ '+t('새로고침')}}</button></footer>
 </main>
 </template>

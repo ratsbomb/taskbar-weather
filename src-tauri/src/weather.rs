@@ -8,8 +8,10 @@ use std::{
 use time::{macros::format_description, Duration, OffsetDateTime};
 const SHORT: &str = "VilageFcstInfoService_2.0";
 const MID: &str = "MidFcstInfoService";
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Forecast {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub global: Option<Value>,
     pub observed: Vec<Value>,
     pub hourly: Vec<Value>,
     pub land: Value,
@@ -27,7 +29,7 @@ fn error(msg: &str) -> Failure {
 pub fn date(t: OffsetDateTime) -> String {
     t.format(format_description!("[year][month][day]")).unwrap()
 }
-fn encode(key: &str) -> String {
+pub(crate) fn encode(key: &str) -> String {
     key.bytes()
         .map(|b| {
             if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
@@ -44,6 +46,9 @@ pub(crate) fn portal_json(path: &str, query: &str, key: &str) -> Result<Value, F
         "https://apis.data.go.kr/{path}?serviceKey={}&{query}",
         encode(key)
     );
+    get_json(&url)
+}
+pub(crate) fn get_json(url: &str) -> Result<Value, Failure> {
     let curl =
         std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into()))
             .join("System32/curl.exe");
@@ -141,14 +146,31 @@ fn supplement_today(latest: &mut Vec<Value>, earlier: Vec<Value>, today: &str) {
     merged.append(latest);
     *latest = merged;
 }
-pub struct Kma;
-pub fn check_weather(key:&str)->[Option<String>;2] {
-    let now=OffsetDateTime::now_utc().to_offset(time::UtcOffset::from_hms(9,0,0).unwrap());
-    let (_,short,mid)=issue_times(now);
-    let near=items(SHORT,"getVilageFcst",&format!("base_date={}&base_time={:02}00&nx=60&ny=125&numOfRows=1",date(short),short.hour()),key);
-    let medium=|route,region|items(MID,route,&format!("tmFc={}1800&regId={region}&numOfRows=1",date(mid)),key);
-    let extended=medium("getMidLandFcst","11B00000").and_then(|_|medium("getMidTa","11B10101"));
-    [near.err().map(|e|e.0),extended.err().map(|e|e.0)]
+pub struct Kma(pub &'static crate::city::Area);
+pub fn check_weather(key: &str) -> [Option<String>; 2] {
+    let now = OffsetDateTime::now_utc().to_offset(time::UtcOffset::from_hms(9, 0, 0).unwrap());
+    let (_, short, mid) = issue_times(now);
+    let near = items(
+        SHORT,
+        "getVilageFcst",
+        &format!(
+            "base_date={}&base_time={:02}00&nx=60&ny=125&numOfRows=1",
+            date(short),
+            short.hour()
+        ),
+        key,
+    );
+    let medium = |route, region| {
+        items(
+            MID,
+            route,
+            &format!("tmFc={}1800&regId={region}&numOfRows=1", date(mid)),
+            key,
+        )
+    };
+    let extended =
+        medium("getMidLandFcst", "11B00000").and_then(|_| medium("getMidTa", "11B10101"));
+    [near.err().map(|e| e.0), extended.err().map(|e| e.0)]
 }
 impl Provider for Kma {
     fn fetch(&self, key: &str, grid: [u8; 2]) -> Result<Forecast, Failure> {
@@ -182,8 +204,8 @@ impl Provider for Kma {
             )
             .map(|mut v| v.remove(0))
         };
-        let land = medium("getMidLandFcst", "11B00000");
-        let temperature = medium("getMidTa", "11B10101");
+        let land = medium("getMidLandFcst", self.0 .2);
+        let temperature = medium("getMidTa", self.0 .3);
         let warning = if [&land, &temperature]
             .iter()
             .all(|v| v.as_ref().err().is_some_and(|e| e.0 == "HTTP 403"))
@@ -205,12 +227,13 @@ impl Provider for Kma {
             .join(" · ")
         };
         Ok(Forecast {
+            global: None,
             observed: observed.unwrap_or_default(),
             hourly,
             land: land.unwrap_or_default(),
             temperature: temperature.unwrap_or_default(),
             mid_date: date(mid),
-            basis: format!("{} {:02}:00 KST", date(short), short.hour()),
+            basis: format!("{} {:02}:00 KST · {}", date(short), short.hour(), self.0 .4),
             updated: now.unix_timestamp(),
             warning,
         })
@@ -244,7 +267,7 @@ mod tests {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/weather.local.json");
         let cfg: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        let forecast = Kma
+        let forecast = Kma(crate::city::City::parse("방배3동").unwrap().area())
             .fetch(cfg["serviceKey"].as_str().unwrap().trim(), [60, 125])
             .unwrap();
         println!(

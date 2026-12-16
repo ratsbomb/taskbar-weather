@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod air;
+mod city;
 mod input;
 mod service;
 mod weather;
@@ -8,9 +9,13 @@ use tauri_plugin_deskband11lib::{
     taskbar_window_builder, TaskbarContentHostOptions, TaskbarWindowController,
 };
 #[tauri::command]
-fn toggle_details(app: tauri::AppHandle, widget: tauri::WebviewWindow) -> tauri::Result<()> {
+fn toggle_details(
+    app: tauri::AppHandle,
+    widget: tauri::WebviewWindow,
+    show_only: Option<bool>,
+) -> tauri::Result<()> {
     let details = app.get_webview_window("details").unwrap();
-    if details.is_visible()? {
+    if details.is_visible()? && !show_only.unwrap_or(false) {
         return details.hide();
     }
     {
@@ -99,10 +104,14 @@ fn main() {
         .plugin(tauri_plugin_deskband11lib::init())
         .manage(service::Service::default())
         .invoke_handler(tauri::generate_handler![
+            city::search_cities,
             service::forecast,
             service::air_quality,
             service::cached_forecast,
-            service::has_key,service::save_key,service::check_services,service::open_service,
+            service::has_key,
+            service::save_key,
+            service::check_services,
+            service::open_service,
             startup,
             set_startup,
             tooltip,

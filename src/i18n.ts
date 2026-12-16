@@ -13,14 +13,26 @@ export const locale=ref<Locale>(preferredLanguage())
 watch(locale,value=>{document.documentElement.lang=value},{immediate:true})
 export function setLanguage(value:Locale){locale.value=value;localStorage.setItem(languageKey,value)}
 const dictionary:Record<string,[string,string]>={
+  "날씨로 돌아가기":["Back to weather","天気に戻る"],
+  "도시 선택":["Choose your city","都市を選択"],
+  "즐겨찾기":["Favorites","お気に入り"],
+  "즐겨찾기 추가":["Add to favorites","お気に入りに追加"],
+  "즐겨찾기 해제":["Remove from favorites","お気に入りから削除"],
+  "도시 또는 동 이름":["City or neighborhood","都市名・町名"],
+  "검색 중…":["Searching…","検索中…"],
+  "도시 검색 연결 실패":["City search could not connect","都市検索に接続できません"],
+  "중기예보 기준 도시":["Regional forecast city","中期予報の基準都市"],
+  "뇌우":["Thunderstorm","雷雨"],
+  "안개":["Fog","霧"],
+  "모델 추정치 (한국 등급 기준)":["Model estimate (Korean grading scale)","モデル推定値（韓国の等級基準）"],
   "언어":["Language","言語"],
   "설정":["Settings","設定"],
   "닫기":["Close","閉じる"],
   "서울특별시 · 서초구":["Seoul · Seocho-gu","ソウル特別市 · 瑞草区"],
   "서초구":["Seocho-gu","瑞草区"],
-  "지역 검색":["Search neighborhoods","地域を検索"],
+  "지역 검색":["Search cities and neighborhoods","地域を検索"],
   "동 이름 입력":["Neighborhood name","町名を入力"],
-  "일치하는 지역이 없습니다.":["No matching neighborhoods.","一致する地域がありません。"],
+  "일치하는 지역이 없습니다.":["No matching cities or neighborhoods.","一致する地域がありません。"],
   "Windows 로그인 시 시작":["Start at Windows sign-in","Windows ログイン時に起動"],
   "앱 종료":["Quit app","アプリを終了"],
   "개인 API 키":["Personal API key","個人用 API キー"],
@@ -136,12 +148,14 @@ export function conditionLabel(raw:string):string{
 }
 export function messageLabel(raw:string):string{
   const errors:Record<string,string>={invalidKey:'올바른 키를 입력하세요.',missingKey:'설정 파일에 serviceKey를 입력하세요.',saveFailed:'키를 저장할 수 없습니다.',linkFailed:'링크 열기 실패',checkFailed:'연결 확인 실패'}
+  if(locale.value==='ko' && (raw.includes('serviceKey')||raw==='missingKey'))return '설정에서 개인 API 키를 입력하고 저장하세요.'
   if(errors[raw])return t(errors[raw])
   if(locale.value==='ko'||dictionary[raw])return t(raw)
-  return raw.split(' · ').map(part=>{
-    const group=part.match(/^(.+?) \((.*)\)$/)
-    return group?t(group[1])+' ('+t(group[2])+')':t(part)
-  }).join(' · ')
+  // Compound provider warnings contain translated phrases inside parentheses.
+  const phrases=Object.keys(dictionary).sort((a,b)=>b.length-a.length)
+  let translated=raw
+  for(const phrase of phrases)translated=translated.replaceAll(phrase,t(phrase))
+  return translated
 }
 export function formatDay(date:string,options:Intl.DateTimeFormatOptions){
   const day=new Date(Date.UTC(+date.slice(0,4),+date.slice(4,6)-1,+date.slice(6,8)))

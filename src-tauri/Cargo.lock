@@ -3745,7 +3745,7 @@ dependencies = [
 
 [[package]]
 name = "weather-monitor"
-version = "0.1.6"
+version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -3753,6 +3753,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-deskband11lib",
  "tauri-plugin-single-instance",
+ "tempfile",
  "time",
  "tokio",
  "windows-sys 0.61.2",

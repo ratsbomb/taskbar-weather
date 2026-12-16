@@ -1,16 +1,15 @@
 use serde::Serialize;
 use serde_json::Value;
 
-// Every selectable neighborhood is currently in Seocho-gu. Use its urban background station.
-const STATION: &str = "서초구";
 #[derive(Serialize, Debug)]
 pub struct Pollutant {
-    value: Option<u32>,
+    value: Option<f64>,
     status: String,
 }
 #[derive(Serialize, Debug)]
 pub struct Observation {
     station: &'static str,
+    timezone: String,
     time: String,
     pm10: Pollutant,
     pm25: Pollutant,
@@ -45,12 +44,44 @@ fn pollutant(row: &Value, prefix: &str) -> Pollutant {
         }
     };
     Pollutant {
+        value: value.map(f64::from),
+        status: status.into(),
+    }
+}
+fn estimate(value: &Value, limits: [f64; 3]) -> Pollutant {
+    let value = value.as_f64().filter(|v| v.is_finite() && *v >= 0.);
+    let status = match value {
+        None => "측정값 없음",
+        Some(v) if v <= limits[0] => "좋음",
+        Some(v) if v <= limits[1] => "보통",
+        Some(v) if v <= limits[2] => "나쁨",
+        _ => "매우 나쁨",
+    };
+    Pollutant {
         value,
         status: status.into(),
     }
 }
-pub fn fetch(key: &str) -> Result<Observation, String> {
-    let station: String = STATION.bytes().map(|b| format!("%{b:02X}")).collect();
+pub fn global(city: &crate::city::City) -> Result<Observation, String> {
+    let url=format!("https://air-quality-api.open-meteo.com/v1/air-quality?latitude={}&longitude={}&current=pm10,pm2_5&timezone=auto",city.latitude,city.longitude);
+    let data = crate::weather::get_json(&url).map_err(|e| e.0)?;
+    let current = &data["current"];
+    Ok(Observation {
+        station: "",
+        timezone: data["timezone"]
+            .as_str()
+            .ok_or("Open-Meteo 응답 오류")?
+            .into(),
+        time: current["time"]
+            .as_str()
+            .ok_or("측정 시각이 없습니다.")?
+            .replace('T', " "),
+        pm10: estimate(&current["pm10"], [30., 80., 150.]),
+        pm25: estimate(&current["pm2_5"], [15., 35., 75.]),
+    })
+}
+pub fn fetch(key: &str, name: &'static str) -> Result<Observation, String> {
+    let station: String = name.bytes().map(|b| format!("%{b:02X}")).collect();
     let response = crate::weather::portal_json(
         "B552584/ArpltnInforInqireSvc/getMsrstnAcctoRltmMesureDnsty",
         &format!(
@@ -76,7 +107,8 @@ pub fn fetch(key: &str) -> Result<Observation, String> {
         .pointer("/response/body/items/0")
         .ok_or("측정소 자료가 없습니다.")?;
     Ok(Observation {
-        station: STATION,
+        station: name,
+        timezone: "KST".into(),
         time: row["dataTime"]
             .as_str()
             .filter(|s| !s.is_empty())
@@ -90,12 +122,27 @@ pub fn fetch(key: &str) -> Result<Observation, String> {
 mod tests {
     use super::*;
     #[test]
+    fn estimate_grades() {
+        for (v, label) in [
+            (0.0, "좋음"),
+            (15.1, "보통"),
+            (35.2, "나쁨"),
+            (75.1, "매우 나쁨"),
+        ] {
+            assert_eq!(
+                estimate(&serde_json::json!(v), [15., 35., 75.]).status,
+                label
+            )
+        }
+        assert!(estimate(&Value::Null, [30., 80., 150.]).value.is_none());
+    }
+    #[test]
     fn preserves_zero_and_uses_hourly_grade() {
         let p = pollutant(
             &serde_json::json!({"pm10Value":"0","pm10Grade":"3","pm10Grade1h":"1"}),
             "pm10",
         );
-        assert_eq!(p.value, Some(0));
+        assert_eq!(p.value, Some(0.0));
         assert_eq!(p.status, "좋음")
     }
     #[test]

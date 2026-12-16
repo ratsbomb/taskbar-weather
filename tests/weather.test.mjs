@@ -30,3 +30,14 @@ test('no-key view still renders today through day seven with explicit gaps',()=>
  const view=outlook(null,clock);assert.equal(view.days.length,7);assert.equal(view.pop,null)
  assert.ok(view.days.every(d=>d.min===null && d.am.text==='정보 없음'))
 })
+test('New York forecast keeps both fall-back hours and seven local dates',()=>{
+ const start=Date.parse('2026-11-01T04:00:00Z')/1000
+ const times=Array.from({length:192},(_,i)=>start+i*3600)
+ const series=(n)=>times.map(()=>n)
+ const forecast={global:{timezone:'America/New_York',current:{temperature_2m:0,weather_code:61},hourly:{time:times,temperature_2m:series(0),weather_code:series(61),precipitation_probability:series(0)},daily:{time:times.filter((_,i)=>i%24===0),temperature_2m_min:[1,2,3,4,5,6,7,8],temperature_2m_max:[8,9,10,11,12,13,14,15]}}}
+ const view=outlook(forecast,(start+3600)*1000)
+ assert.deepEqual(view.hours.slice(0,3).map(h=>h.hour),[1,1,2])
+ assert.equal(view.hours.length,24);assert.equal(view.temp,0);assert.equal(view.text,'비')
+ assert.deepEqual(view.days.map(d=>d.min),[1,2,3,4,5,6,7])
+ assert.equal(view.days[6].date,'20261107')
+})

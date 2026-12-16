@@ -1,0 +1,55 @@
+# Weather Monitor
+
+[English](README.md) · [한국어](README.ko.md) · 日本語
+
+Windows 11 のタスクバーに、選んだ都市の天気と気温を表示します。アイコンを囲むリングは現在の時間帯の降水確率を示します。ウィジェットをクリックすると、24 時間予報、週間予報、大気質を確認できます。
+
+## インストールと都市の選択
+
+1. [GitHub Releases](https://github.com/ratsbomb/taskbar-weather/releases/latest) を開き、**Assets** からファイル名が `_x64-setup.exe` で終わる Windows 11 x64 用インストーラーをダウンロードして実行します。
+2. 初回起動時に「東京」などの都市名を入力し、国名と都道府県などの地域名を確認して候補を選びます。次回からは選んだ都市の天気が表示されます。
+3. 「設定」では、都市や表示言語の変更、Windows サインイン時の自動起動を設定できます。表示言語は日本語、英語、韓国語に対応しています。初回はシステムの優先言語に従い、対応する言語がない場合は英語で表示します。
+
+## 天気予報と大気質
+
+都市検索には Open-Meteo 経由で GeoNames のデータを使います。日本を含む韓国以外の都市では、個人用 API キーなしで天気と大気質を確認できます。予報時刻は選んだ都市の現地時間です。PM10 と PM2.5 の濃度は CAMS モデルによる推定値で、濃度に応じた等級には韓国の基準を使います。[都市検索](https://open-meteo.com/en/docs/geocoding-api) · [天気予報](https://open-meteo.com/en/docs) · [大気質](https://open-meteo.com/en/docs/air-quality-api)
+
+### 韓国の都市で使う場合
+
+韓国の都市には韓国気象庁（KMA）の予報と AirKorea の観測値を使います。韓国の公共データポータルで次の 3 サービスそれぞれの利用を申請してください。[短期予報](https://www.data.go.kr/data/15084084/openapi.do) · [中期予報](https://www.data.go.kr/data/15059468/openapi.do) · [AirKorea の大気汚染情報](https://www.data.go.kr/data/15073861/openapi.do)
+
+「設定」の「個人用 API キー」にデコード済みのサービスキーを入力します。「接続を確認」を押すと、入力したキーで各サービスへの接続を確認できます。入力欄が空の場合は保存済みのキーを使います。「キーを保存」を押すと、現在の Windows ユーザーの設定に保存されます。HTTP 403 が表示された場合は、該当サービスの利用が承認され、キーが有効になっているかを確認してください。
+
+キーの保存先は、インストール版では `%APPDATA%\local.weathermonitor.desktop\weather.local.json`、開発版では `config/weather.local.json` です。個人用キーはインストーラーの対象外です。
+
+## ウィジェットの見方
+
+- 気温の隣にある顔は、PM10 と PM2.5 で取得できた直近 1 時間の等級のうち、悪い方を示します。青は「良好」、緑は「普通」、オレンジは「悪い」、赤は「非常に悪い」です。データがない場合は灰色の疑問符が表示されます。ウィジェットにポインターを合わせると、それぞれの等級と観測時刻を確認できます。
+- 韓国では、選択した地点に近い代表都市の指定観測所から AirKorea の値を取得します。大気質は天気とは別に 15 分間隔で更新し、時刻は韓国標準時で表示します。
+- 予報を開くと、前回見ていた「時間別予報」または「週間予報」のタブが表示されます。Esc キーを押すか、ポップアップの外をクリックすると閉じます。タスクバーのアニメーションは、システムで動きを減らす設定に従います。
+- 韓国気象庁のデータでは、現在の気温・湿度・風速に観測値を優先し、気温が低く風があるときは風冷指数から体感温度を推定します。午前・午後の降水確率には、短期予報では各時間帯の時間別降水確率の最大値、中期予報では気象庁が発表する時間帯別の値を使います。欠測値は「—」で表示します。
+
+## 開発
+
+Windows 11 x64、MSVC C++ Build Tools、Windows SDK、WebView2、Rust の MSVC ツールチェーン、Node.js 24 を使用します。タスクバーとの連携には [Deskband11Lib の Tauri プラグイン](https://github.com/airtaxi/Deskband11Lib) を使っています。
+
+依存関係を準備して開発版を起動します。
+
+```powershell
+npm ci
+npm run native
+npm run tauri -- dev
+```
+
+テストを実行し、インストーラーをビルドします。
+
+```powershell
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml
+node tests/motion.browser.mjs
+npm run tauri -- build --bundles nsis
+```
+
+承認済みのキーを使って韓国気象庁の観測値と予報を実際に取得するには、`cargo test --manifest-path src-tauri/Cargo.toml live_bangbae -- --ignored --nocapture` を実行します。NSIS インストーラーの出力先は `src-tauri/target/release/bundle/nsis/` です。
+
+© 2026 [FlowerBoy](https://www.xinu.pe.kr) · [MIT License](LICENSE).
