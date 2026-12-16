@@ -125,9 +125,11 @@ const pct=(n:number|null)=>n==null?'—':n+'%'
 const grade=computed(()=>airGrade(air.value,now.value))
 const title=computed(()=>{
   if(!place.value)return t('도시 선택')
-  const weather=placeName.value+' · '+conditionLabel(view.value.text)+' · '+(view.value.temp==null?t('기온 정보 없음'):temp(view.value.temp)+'C')+' · '+t('강수 확률')+' '+(view.value.pop==null?t('정보 없음'):pct(view.value.pop))
+  const weather=placeName.value+' · '+conditionLabel(view.value.text)+' · '+(view.value.temp==null?t('기온 정보 없음'):temp(view.value.temp)+'C')
   const obs=air.value.observation
-  return weather+' · '+t('미세먼지')+' '+t(grade.value)+(obs?' (PM10 '+t(obs.pm10.status)+', PM2.5 '+t(obs.pm25.status)+' · '+obs.time+' '+(obs.timezone ?? 'KST')+')':'')
+  const lines=[weather,t('강수 확률')+' '+(view.value.pop==null?t('정보 없음'):pct(view.value.pop)),t('대기질')+' · '+t(grade.value)]
+  if(obs)lines.push('PM10 '+t(obs.pm10.status)+'  /  PM2.5 '+t(obs.pm25.status),obs.time+' '+(obs.timezone ?? 'KST'))
+  return lines.join('\r\n')
 })
 const scale=computed(()=>{const v=view.value.days.flatMap(d=>[d.min,d.max]).filter(n=>n!=null);return [Math.min(...v),Math.max(...v)]})
 function position(n:number){const [lo,hi]=scale.value;return hi===lo?50:100*(n-lo)/(hi-lo)}

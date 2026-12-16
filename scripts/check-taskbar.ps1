@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [switch]$RequireRunning, [switch]$CaptureMotion, [switch]$CheckFavoriteWheel)
+﻿param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [switch]$RequireRunning, [switch]$CaptureMotion, [switch]$CheckFavoriteWheel, [switch]$CheckTooltip)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName UIAutomationClient
@@ -24,7 +24,21 @@ public class MonitorWindow {
     public struct Rect { public int Left,Top,Right,Bottom; }
     [DllImport("user32.dll")] static extern bool EnumWindows(Visitor callback,IntPtr p);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder text,int len);
+    public static IntPtr Tooltip(int pid) {
+        IntPtr result=IntPtr.Zero;
+        EnumWindows(delegate(IntPtr h, IntPtr p) {
+            int id; GetWindowThreadProcessId(h,out id);
+            if(id==pid && IsWindowVisible(h)){
+                var cls=new StringBuilder(128);GetClassName(h,cls,128);
+                if(cls.ToString()=="tooltips_class32"){result=h;return false;}
+            }
+            return true;
+        },IntPtr.Zero);
+        return result;
+    }
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
     public static IntPtr Details(int pid) {
         IntPtr result=IntPtr.Zero;
         EnumWindows(delegate(IntPtr h, IntPtr p) {
@@ -66,7 +80,7 @@ function Save-Window($Handle,$Name) {
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
     Write-Output "$Name rendered at ${width}x${height}"
 }
-$cityPattern=if($CheckFavoriteWheel){'.+ · .+°C'}else{'(?:방배3동|Bangbae 3-dong|方背3洞).*°C'}
+$cityPattern=if($CheckFavoriteWheel -or $CheckTooltip){'.+ · .+°C'}else{'(?:방배3동|Bangbae 3-dong|方背3洞).*°C'}
 $deadline=(Get-Date).AddSeconds(60)
 do {
     $widget=[MonitorWindow]::Widget()
@@ -153,6 +167,28 @@ try {
             try { $image.GetPixel(10,[int]($image.Height/2)).ToArgb() } finally { $image.Dispose() }
         }
         if($colors[0] -eq $colors[1]) {throw 'Widget background did not change on hover'}
+            }
+    if ($CheckTooltip) {
+        [void][MonitorWindow]::SetCursorPos($point.X,($rect.Top-160))
+        Start-Sleep -Milliseconds 400
+        [void][MonitorWindow]::SetCursorPos($point.X,$point.Y)
+        $deadline=(Get-Date).AddSeconds(5)
+        do {
+            $tip=[MonitorWindow]::Tooltip($instance.Id)
+            if($tip -ne [IntPtr]::Zero){break}
+            Start-Sleep -Milliseconds 50
+        } while((Get-Date) -lt $deadline)
+        if($tip -eq [IntPtr]::Zero){throw 'Hover tooltip missing'}
+        $tipRect=New-Object MonitorWindow+Rect
+        [void][MonitorWindow]::GetWindowRect($tip,[ref]$tipRect)
+        if($tipRect.Bottom -gt $rect.Top){throw 'Tooltip overlaps taskbar widget'}
+        if(($tipRect.Bottom-$tipRect.Top) -lt 45){throw 'Expected multiline tooltip height'}
+        Start-Sleep -Milliseconds 300
+        $bg=[MonitorWindow]::SendMessage($tip,0x416,0,0).ToInt32()
+        $fg=[MonitorWindow]::SendMessage($tip,0x417,0,0).ToInt32()
+        Write-Output ('Tooltip background #{0:X6}, text #{1:X6}' -f $bg,$fg)
+        Save-Window $tip tooltip
+        Write-Output "Tooltip bottom $($tipRect.Bottom) above widget top $($rect.Top)"
     }
     [void][MonitorWindow]::SetCursorPos($point.X,$point.Y)
     [MonitorWindow]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
