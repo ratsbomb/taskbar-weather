@@ -5,6 +5,7 @@ import {getCurrentWindow} from '@tauri-apps/api/window'
 import WeatherGlyph from './WeatherGlyph.vue'
 import AirQuality from './AirQuality.vue'
 import ConnectionSettings from './ConnectionSettings.vue'
+import UpdateCheck from './UpdateCheck.vue'
 import {t,locale,languages,languageKey,preferredLanguage,setLanguage,conditionLabel,messageLabel,formatHour,formatDay,updated} from './i18n'
 import DustFace from './DustFace.vue'
 import LanguageFlag from './LanguageFlag.vue'
@@ -224,6 +225,7 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
 <div class="languages" role="group" :aria-label="t('언어')"><button v-for="(name,code) in languages" :key="code" :lang="code" :aria-pressed="locale===code" @click="setLanguage(code)"><LanguageFlag :language="code"/>{{name}}</button></div>
 
 <label>{{t('지역 검색')}}<input v-model="query" :placeholder="t('도시 또는 동 이름')"></label><button v-for="r in (place || query.trim() ? choices : [])" :key="r" @click="choose(r)">{{t('서울특별시 · 서초구')}} · {{t(r)}}</button><button v-for="c in matches" :key="JSON.stringify(c)" @click="choose(JSON.stringify(c))">{{c.name}} · {{context(c)}}</button><small>GeoNames · Open-Meteo</small><p v-if="searchStatus" role="status">{{t(searchStatus)}}</p><p v-else-if="query.trim().length>=2 && !choices.length && !matches.length">{{t('일치하는 지역이 없습니다.')}}</p>
+<UpdateCheck/>
 <template v-if="place"><ConnectionSettings @saved="manual"/>
 <label><input type="checkbox" :checked="enabled" @change="changeStartup"> {{t('Windows 로그인 시 시작')}}</label><button @click="invoke('quit')">{{t('앱 종료')}}</button></template></section>
 <template v-else>

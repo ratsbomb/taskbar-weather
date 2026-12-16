@@ -13,6 +13,14 @@ export const locale=ref<Locale>(preferredLanguage())
 watch(locale,value=>{document.documentElement.lang=value},{immediate:true})
 export function setLanguage(value:Locale){locale.value=value;localStorage.setItem(languageKey,value)}
 const dictionary:Record<string,[string,string]>={
+  "업데이트 확인":["Check for updates","更新を確認"],
+  "업데이트 확인 중…":["Checking for updates…","更新を確認中…"],
+  "설치 버전":["Installed","インストール済み"],
+  "최신 공개 버전":["Latest release","最新の公開版"],
+  "새 버전이 있습니다.":["An update is available.","新しいバージョンがあります。"],
+  "사용 가능한 업데이트가 없습니다.":["No update available.","利用可能な更新はありません。"],
+  "릴리스 페이지 열기":["Open release page","リリースページを開く"],
+  "업데이트를 확인할 수 없습니다. 잠시 후 다시 시도하세요.":["Could not check for updates. Try again later.","更新を確認できませんでした。しばらくしてからもう一度お試しください。"],
   "날씨로 돌아가기":["Back to weather","天気に戻る"],
   "도시 선택":["Choose your city","都市を選択"],
   "즐겨찾기":["Favorites","お気に入り"],

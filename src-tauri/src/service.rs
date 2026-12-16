@@ -135,10 +135,14 @@ pub fn open_service(id: &str) -> Result<(), String> {
     if !matches!(id, "15084084" | "15059468" | "15073861") {
         return Err("linkFailed".into());
     }
-    let url: Vec<u16> = format!("https://www.data.go.kr/data/{id}/openapi.do")
-        .encode_utf16()
-        .chain(Some(0))
-        .collect();
+    open_url(&format!("https://www.data.go.kr/data/{id}/openapi.do"))
+}
+#[tauri::command]
+pub fn open_release() -> Result<(), String> {
+    open_url("https://github.com/ratsbomb/taskbar-weather/releases/latest")
+}
+fn open_url(url: &str) -> Result<(), String> {
+    let url: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
     use windows_sys::{core::w, Win32::UI::Shell::ShellExecuteW};
     let result = unsafe {
         ShellExecuteW(

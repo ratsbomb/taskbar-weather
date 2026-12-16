@@ -4,6 +4,7 @@ mod city;
 mod input;
 mod service;
 mod weather;
+mod updates;
 use tauri::{Manager, PhysicalPosition};
 use tauri_plugin_deskband11lib::{
     taskbar_window_builder, TaskbarContentHostOptions, TaskbarWindowController,
@@ -112,6 +113,8 @@ fn main() {
             service::save_key,
             service::check_services,
             service::open_service,
+            service::open_release,
+            updates::check_update,
             startup,
             set_startup,
             tooltip,
