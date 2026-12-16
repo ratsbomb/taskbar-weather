@@ -4,6 +4,8 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 
 See your city's weather and temperature in the Windows 11 taskbar. The ring shows the chance of precipitation for the current hour. Click the widget to open the 24-hour forecast, seven-day outlook and air quality report.
 
+<p><img src="docs/images/tokyo-taskbar.png" width="140" alt="Windows taskbar widget showing 7°C in Tokyo"><br><img src="docs/images/tokyo-forecast.png" width="430" alt="Tokyo weather, air quality and hourly forecast"></p>
+
 ## Install and choose a city
 
 1. Open [GitHub Releases](https://github.com/ratsbomb/taskbar-weather/releases/latest). Under **Assets**, download the Windows 11 x64 installer ending in `_x64-setup.exe` and run it.

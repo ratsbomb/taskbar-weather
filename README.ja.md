@@ -4,6 +4,8 @@
 
 Windows 11 のタスクバーに、選んだ都市の天気と気温を表示します。アイコンを囲むリングは現在の時間帯の降水確率を示します。ウィジェットをクリックすると、24 時間予報、週間予報、大気質を確認できます。
 
+<p><img src="docs/images/tokyo-taskbar.png" width="140" alt="東京の気温7°Cを表示するWindowsタスクバーウィジェット"><br><img src="docs/images/tokyo-forecast.png" width="430" alt="東京の天気、大気質、時間別予報"></p>
+
 ## インストールと都市の選択
 
 1. [GitHub Releases](https://github.com/ratsbomb/taskbar-weather/releases/latest) を開き、**Assets** からファイル名が `_x64-setup.exe` で終わる Windows 11 x64 用インストーラーをダウンロードして実行します。

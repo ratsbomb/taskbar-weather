@@ -4,6 +4,8 @@
 
 Windows 11 작업 표시줄에서 선택한 도시의 현재 날씨와 기온을 확인하고 아이콘을 눌러 24시간·7일 예보를 연다. 원형 링은 현재 시간대의 강수 확률이다. 처음 실행하면 도시 선택 화면이 열리고, 다음 실행부터는 마지막으로 선택한 지역을 사용한다. 설정에서 국내외 도시를 검색해 선택하거나 로그인 시 실행을 켤 수 있다.
 
+<p><img src="docs/images/tokyo-taskbar.png" width="140" alt="도쿄 기온 7°C를 표시하는 Windows 작업 표시줄 위젯"><br><img src="docs/images/tokyo-forecast.png" width="430" alt="도쿄의 현재 날씨, 대기질과 시간별 예보"></p>
+
 ## Windows 설치 파일
 
 Windows 11 x64용 설치 파일은 [GitHub Releases](https://github.com/ratsbomb/taskbar-weather/releases/latest)에서 확인할 수 있습니다. 해당 버전의 **Assets**에서 이름이 `_x64-setup.exe`로 끝나는 파일을 내려받아 실행하세요.
