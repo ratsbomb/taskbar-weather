@@ -1,6 +1,20 @@
 :root{color-scheme:light dark;--paper:#f6fafb;--panel:#e5f0f2;--ink:#152f39;--muted:#536b74;--line:#cbdbe0;--accent:#146b82;font:14px "Segoe UI","Malgun Gothic",sans-serif;color:var(--ink)}
 @media(prefers-color-scheme:dark){:root{--paper:#142128;--panel:#20333c;--ink:#eff7f8;--muted:#a4b7bf;--line:#384c56;--accent:#80cfe1}}
 main, main * { user-select: none; }
+.forecast-layout{display:flex;justify-content:flex-end;gap:4px;margin-bottom:7px}
+.forecast-layout button{padding:4px 9px;color:var(--muted);font-size:12px;border:1px solid var(--line)}
+.forecast-layout [aria-pressed=true]{color:var(--accent);background:var(--panel);border-color:currentColor;font-weight:600}
+.hours.hour-list{display:grid;padding:0}
+.hours.hour-list>div{grid-template-columns:54px 1fr 45px 52px;align-items:center;min-height:37px;font-size:12px}
+.hour-list>div+div{border-top:1px solid var(--line)}
+.hour-list span{text-align:left}
+.hour-list i{margin-right:5px}
+.week-strip{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:6px}
+.week-strip .day{flex:0 0 112px;display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:center;padding:8px;background:var(--panel);border:0;border-radius:9px;scroll-snap-align:start}
+.week-strip .day>div:first-child{display:flex;justify-content:center;align-items:baseline;gap:6px}
+.week-strip .half{display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:2px;font-size:11px}
+.week-strip .half small:first-child{grid-column:1/-1}
+.week-strip .range{text-align:center;margin-top:auto;border-top:1px solid var(--line);padding-top:5px}
 .settings-fold{border-bottom:1px solid var(--line);padding:0 0 5px}
 .settings-fold summary{cursor:pointer;padding:8px 0;font-weight:600}
 .settings-fold summary small{margin-inline-start:8px;font-weight:400}

@@ -13,6 +13,9 @@ export const locale=ref<Locale>(preferredLanguage())
 watch(locale,value=>{document.documentElement.lang=value},{immediate:true})
 export function setLanguage(value:Locale){locale.value=value;localStorage.setItem(languageKey,value)}
 const dictionary:Record<string,[string,string]>={
+  "보기 방식":["Layout","表示形式"],
+  "세로":["Vertical","縦"],
+  "가로":["Horizontal","横"],
   "대기질 얼굴 안내":["Air quality faces","空気質の顔アイコン"],
   "작업 표시줄에는 PM10과 PM2.5 중 더 나쁜 등급이 표시됩니다.":["The taskbar shows the worse of the PM10 and PM2.5 grades.","タスクバーには PM10 と PM2.5 のうち悪い方の等級が表示されます。"],
   "웃는 얼굴":["Smiling face","笑顔"],

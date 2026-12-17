@@ -6,11 +6,15 @@ import {readingGrade,type Observation} from './air'
 const props=defineProps<{grade:string;modeled:boolean;observation:Observation|null;message:string}>()
 const particleCounts: Record<string,number>={'좋음':6,'보통':12,'나쁨':20,'매우 나쁨':30}
 const count=computed(()=>particleCounts[props.grade] ?? 0)
+const sharedGrade=computed(()=>{
+  const pm10=readingGrade(props.observation?.pm10)
+  return pm10===readingGrade(props.observation?.pm25) ? pm10 : null
+})
 const labels={pm10:'미세먼지 (PM10)',pm25:'초미세먼지 (PM2.5)'}
 </script>
 <template>
 <section class="air"><h2>{{t('대기질')}} <small v-if="observation && !modeled">{{t(observation.station)}} {{t('측정소')}}</small></h2>
-  <div class="readings" :data-grade="grade">
+  <div class="readings" :class="{shared:sharedGrade}" :data-grade="grade">
     <svg class="airflow" viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <g class="particles">
         <g v-for="n in count" :key="n" :transform="'translate(0 '+((n*17)%62-31)+')'">
@@ -18,10 +22,11 @@ const labels={pm10:'미세먼지 (PM10)',pm25:'초미세먼지 (PM2.5)'}
         </g>
       </g>
     </svg>
+    <DustFace v-if="sharedGrade" class="shared-face" :grade="sharedGrade"/>
     <div v-for="(label,key) in labels" :key="key">
     <span>{{t(label)}}</span><div><strong>{{observation?.[key].value ?? '—'}}</strong> <small>µg/m³</small></div>
     <div class="reading-status">
-      <DustFace :grade="readingGrade(observation?.[key])"/>
+      <DustFace v-if="!sharedGrade" :grade="readingGrade(observation?.[key])"/>
       <span>{{t(observation?.[key].status ?? (message?'자료 없음':'수신 대기'))}}</span>
     </div>
   </div></div>
@@ -43,6 +48,8 @@ const labels={pm10:'미세먼지 (PM10)',pm25:'초미세먼지 (PM2.5)'}
 .particles circle{fill:color-mix(in srgb,var(--flow) 32%,white);offset-path:path('M-8 64 C62 37 98 72 151 46 S219 13 270 29 S352 62 408 22');animation:particle-drift var(--period) linear var(--phase) infinite}
 @keyframes particle-drift{from{offset-distance:0%}to{offset-distance:100%}}
 @media(prefers-reduced-motion:reduce){.particles circle{animation-play-state:paused}}
-.reading-status{display:flex;align-items:center;gap:5px;margin-top:3px}
+.readings.shared{grid-template-columns:auto 1fr 1fr}
+.readings .shared-face{width:52px;height:52px;align-self:center}
+.reading-status{display:flex;align-items:center;gap:5px;margin-top:3px;min-height:24px}
 .reading-status .dust-face{width:24px;height:24px}
 </style>

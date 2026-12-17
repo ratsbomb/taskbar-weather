@@ -18,6 +18,15 @@ const place=ref(localStorage.getItem('region') || '')
 const tabs=['hourly','weekly'] as const
 type ForecastTab=typeof tabs[number]
 const activeTab=ref<ForecastTab>(localStorage.getItem('forecast-tab')==='weekly'?'weekly':'hourly')
+const horizontal=ref({
+  hourly:localStorage.getItem('hourly-layout')!=='vertical',
+  weekly:localStorage.getItem('weekly-layout')!=='vertical'
+})
+const horizontalWeek=computed(()=>horizontal.value.weekly)
+function setLayout(isHorizontal:boolean){
+  horizontal.value[activeTab.value]=isHorizontal
+  localStorage.setItem(activeTab.value+'-layout',isHorizontal?'horizontal':'vertical')
+}
 function selectTab(tab:ForecastTab){
   activeTab.value=tab
   localStorage.setItem('forecast-tab',tab)
@@ -187,7 +196,12 @@ function key(e:KeyboardEvent){
   else close()
 }
 async function changeStartup(){try{await invoke('set_startup',{enabled:!enabled.value});enabled.value=!enabled.value}catch(e){result.value.message=String(e)}}
-function focus(){if(details)void refresh()}
+const sceneStart=ref(0)
+function focus(){
+  if(!details)return
+  if(view.value.text==='구름많음')sceneStart.value++
+  void refresh()
+}
 let timer:ReturnType<typeof setInterval>
 let airTimer:ReturnType<typeof setInterval>
 let wheelListener:Promise<()=>void>|undefined
@@ -263,18 +277,39 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
   </button>
   <button v-for="item in favorites" :key="regionId(item)" :aria-current="regionId(item)===selectedId?'location':undefined" :title="parseCity(item)?.admin1" @click="choose(item)">{{favoriteName(item)}}</button>
 </div>
-<section class="current" :data-sky="motion(view.text)"><WeatherScene :kind="motion(view.text)"/><div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{conditionLabel(view.text)}}</span></div>
+<section class="current" :data-sky="motion(view.text)">
+  <WeatherScene :key="sceneStart" :start-index="sceneStart" :hour="view.hours[0].hour" :date="view.days[0].date"
+    :kind="motion(view.text)" :show-plane="view.text==='구름많음'"/>
+  <div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{conditionLabel(view.text)}}</span></div>
 <div class="metrics"><span>{{t('강수 확률')}} <b>{{pct(view.pop)}}</b></span><span>{{t('습도')}} <b>{{pct(view.humidity)}}</b></span><span>{{t('바람')}} <b>{{view.wind==null?'—':view.wind+' m/s'}}</b></span><span>{{t('체감')}} <b>{{temp(view.feels)}}</b></span></div></section>
 <aside v-if="result.message" role="status">{{messageLabel(result.message)}} <small v-if="result.data && now/1000-result.data.updated>=900">{{t('저장된 예보 표시')}}</small><code v-if="result.message.includes('serviceKey')">{{result.config}}</code></aside>
 <AirQuality :grade="grade" :modeled="!domestic" :observation="air.observation" :message="air.message"/>
 <div class="forecast-tabs" role="tablist" :aria-label="t('예보 기간')" @keydown="tabKey">
   <button v-for="tab in tabs" :key="tab" role="tab" :id="tab+'-tab'" :aria-selected="activeTab===tab" :aria-controls="tab+'-panel'" :tabindex="activeTab===tab?0:-1" @click="selectTab(tab)">{{t(tab==='hourly'?'시간별 예보':'주간 날씨')}}</button>
 </div>
-<section id="hourly-panel" role="tabpanel" aria-labelledby="hourly-tab" :hidden="activeTab!=='hourly'" tabindex="0"><div class="hours" :aria-label="t('24시간 예보')"><div v-for="(h,i) in view.hours" :key="i"><small>{{i===0?t('지금'):formatHour(h.hour)}}</small><i :title="conditionLabel(h.text)">{{icon(h.text)}}</i><b>{{temp(h.temp)}}</b><small>{{pct(h.pop)}}</small></div></div></section>
-<section id="weekly-panel" role="tabpanel" aria-labelledby="weekly-tab" :hidden="activeTab!=='weekly'" tabindex="0"><div class="weeklabels"><span>{{t('날짜')}}</span><span>{{t('오전')}}</span><span>{{t('오후')}}</span><span>{{t('최저 · 최고')}}</span></div>
+<div class="forecast-layout" role="group" :aria-label="t('보기 방식')">
+  <button :aria-pressed="!horizontal[activeTab]" @click="setLayout(false)"><span aria-hidden="true">↕</span> {{t('세로')}}</button>
+  <button :aria-pressed="horizontal[activeTab]" @click="setLayout(true)"><span aria-hidden="true">↔</span> {{t('가로')}}</button>
+</div>
+<section id="hourly-panel" role="tabpanel" aria-labelledby="hourly-tab" :hidden="activeTab!=='hourly'" tabindex="0">
+  <div class="hours" :class="{'hour-list':!horizontal.hourly}" :aria-label="t('24시간 예보')">
+    <div v-for="(h,i) in view.hours" :key="i">
+      <small>{{i===0?t('지금'):formatHour(h.hour)}}</small>
+      <span><i :title="conditionLabel(h.text)">{{icon(h.text)}}</i> {{horizontal.hourly?'':conditionLabel(h.text)}}</span>
+      <b>{{temp(h.temp)}}</b><small :title="t('강수 확률')">{{pct(h.pop)}}</small>
+    </div>
+  </div>
+</section>
+<section id="weekly-panel" role="tabpanel" aria-labelledby="weekly-tab" :hidden="activeTab!=='weekly'" tabindex="0">
+<div v-if="!horizontalWeek" class="weeklabels"><span>{{t('날짜')}}</span><span>{{t('오전')}}</span><span>{{t('오후')}}</span><span>{{t('최저 · 최고')}}</span></div>
+<div :class="{'week-strip':horizontalWeek}" :tabindex="horizontalWeek?0:undefined">
 <div v-for="(d,i) in view.days" :key="d.date" class="day"><div><b>{{i===0?t('오늘'):formatDay(d.date,{weekday:'short'})}}</b><small>{{formatDay(d.date,{month:'numeric',day:'numeric'})}}</small></div>
-<div v-for="(p,j) in [d.am,d.pm]" :key="j" class="half" :title="conditionLabel(p.text)"><span>{{icon(p.text)}} {{conditionLabel(p.text)}}</span><small>{{pct(p.pop)}}</small></div>
-<div class="range"><span>{{temp(d.min)}} / {{temp(d.max)}}</span><div><i v-if="d.min!=null && d.max!=null" :style="{left:position(d.min)+'%',width:Math.max(3,position(d.max)-position(d.min))+'%'}"></i></div></div></div>
+<div v-for="(p,j) in [d.am,d.pm]" :key="j" class="half" :title="conditionLabel(p.text)">
+  <small v-if="horizontalWeek">{{t(j===0?'오전':'오후')}}</small>
+  <span>{{icon(p.text)}} {{conditionLabel(p.text)}}</span><small>{{pct(p.pop)}}</small>
+</div>
+<div class="range"><small v-if="horizontalWeek">{{t('최저 · 최고')}}</small><span>{{temp(d.min)}} / {{temp(d.max)}}</span><div><i v-if="d.min!=null && d.max!=null" :style="{left:position(d.min)+'%',width:Math.max(3,position(d.max)-position(d.min))+'%'}"></i></div></div></div>
+</div>
 <small>{{city?(domestic?t('중기예보 기준 도시')+' · '+(result.data?.basis.split(' · ')[1] ?? '—'):result.data?.basis):t('중기예보 권역 · 서울·인천·경기 / 기온 · 서울')}}</small></section></template>
 <footer v-if="place"><small :title="result.data?.basis">{{domestic?t('기상청'):'Open-Meteo'}} · {{result.data?updated(Math.max(0,Math.floor((now/1000-result.data.updated)/60))):t('수신 대기')}}</small><button :disabled="busy" @click="manual">{{busy?t('조회 중…'):'↻ '+t('새로고침')}}</button></footer>
 </main>

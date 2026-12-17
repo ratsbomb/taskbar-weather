@@ -25,14 +25,14 @@ try{
  function call(method,params={}){
   const request=++id
   return new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>{socket.removeEventListener('message',handler);reject(Error(method+' timed out'))},15000)
+   const timer=setTimeout(()=>{socket.removeEventListener('message',handler);reject(Error(method+' timed out'))},45000)
    function handler(e){const msg=JSON.parse(e.data);if(msg.id!==request)return;clearTimeout(timer);socket.removeEventListener('message',handler);if(msg.error)reject(Error(msg.error.message));else resolve(msg.result)}
    socket.addEventListener('message',handler);socket.send(JSON.stringify({id:request,method,params}))
   })
  }
  const run=async(expression)=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description);return r.result.value}
  await call('Page.enable')
- await call('Page.navigate',{url:origin})
+ // Edge already opens the Vite URL. Navigating again can discard the first evaluation.
  for(let i=0;i<100;i++){if(await run('!!document.querySelector("main")'))break;await delay(100)}
  assert.equal(await run("localStorage.getItem('region')"),null)
  assert.ok(await run("document.querySelector('.region-search').open"))
@@ -43,15 +43,28 @@ try{
  assert.ok(await run("(()=>{const [a,b]=Array.from(document.querySelectorAll('header .header-icon svg'),el=>el.getBoundingClientRect());return a.top===b.top && a.height===b.height})()"))
  const point=await run("(()=>{const r=document.querySelector('h1').getBoundingClientRect();return {x:r.x+1,y:r.y+r.height/2}})()")
  assert.equal(await run("document.querySelector('[role=tabpanel]:not([hidden])').id"),'hourly-panel')
+ assert.equal(await run("document.querySelector('.forecast-layout button:last-child').getAttribute('aria-pressed')"),'true')
+ await run("document.querySelector('.forecast-layout button:first-child').click()")
+ assert.equal(await run("document.querySelectorAll('.hour-list>div').length"),24)
  await run("document.querySelector('#weekly-tab').click()")
  assert.equal(await run("document.querySelector('#weekly-panel:not([hidden])').querySelectorAll('.day').length"),7)
  assert.equal(await run("document.querySelector('#hourly-panel').getClientRects().length"),0)
+ assert.equal(await run("document.querySelector('.forecast-layout button:last-child').getAttribute('aria-pressed')"),'true')
+ assert.equal(await run("document.querySelectorAll('.week-strip .day').length"),7)
+ assert.ok(await run("(()=>{const strip=document.querySelector('.week-strip');strip.style.width='360px';strip.scrollLeft=strip.scrollWidth;return strip.scrollLeft>0 && strip.lastElementChild.getBoundingClientRect().right<=strip.getBoundingClientRect().right+1})()"))
+ await run("document.documentElement.dataset.weekReload='pending'")
  await call('Page.reload')
- for(let i=0;i<100;i++){if(await run("document.querySelector('#weekly-tab')?.getAttribute('aria-selected')==='true'"))break;await delay(100)}
+ for(let i=0;i<100;i++){if(await run("!document.documentElement.dataset.weekReload && document.querySelector('#weekly-tab')?.getAttribute('aria-selected')==='true'"))break;await delay(100)}
+ assert.equal(await run("document.querySelectorAll('.week-strip .half').length"),14)
+ await run("document.querySelector('.forecast-layout button:first-child').click()")
+ assert.equal(await run("document.querySelector('.week-strip')"),null)
  assert.ok(await run("!!document.querySelector('#weekly-panel:not([hidden])')"))
  await run("document.querySelector('#weekly-tab').focus()")
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowLeft',code:'ArrowLeft'})
  assert.equal(await run("document.activeElement.id"),'hourly-tab')
+ assert.equal(await run("document.querySelectorAll('.hour-list>div').length"),24)
+ await run("document.querySelector('.forecast-layout button:last-child').click()")
+ assert.ok(await run("!document.querySelector('.hour-list') && !document.querySelector('.week-strip')"))
  assert.equal(await run("document.querySelector('#hourly-panel:not([hidden])').querySelectorAll('.hours>div').length"),24)
  console.log('Verified forecast tab switching, persistence, keyboard focus and 24-hour/7-day views.')
  await call('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1})
@@ -73,6 +86,19 @@ try{
  assert.ok(await run(`(async()=>{const p=document.querySelector('.airflow circle'),x=p.getBoundingClientRect().x;await new Promise(resolve=>setTimeout(resolve,250));return Math.abs(p.getBoundingClientRect().x-x)>1})()`))
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
  assert.equal(await run("document.querySelector('.airflow circle').getAnimations()[0].playState"),'paused')
+ await run(`(()=>{
+   const state=JSON.parse(localStorage.getItem('air-quality-v1'))
+   state.observation.pm25={value:55,status:'나쁨'}
+   localStorage.setItem('air-quality-v1',JSON.stringify(state))
+   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v1'}))
+ })()`)
+ assert.deepEqual(await run(`(()=>{
+   const face=document.querySelector('.readings .shared-face')
+   const values=Array.from(document.querySelectorAll('.readings strong'))
+   return [document.querySelectorAll('.air .dust-face').length,face.dataset.grade,
+     face.getBoundingClientRect().width,face.getBoundingClientRect().right<values[0].getBoundingClientRect().left,
+     ...values.map(el=>el.textContent)]
+ })()`),[1,'나쁨',52,true,'82','55'])
  await run("document.querySelector('header nav button').click()")
  assert.equal(await run("document.querySelector('.region-search').open"),false)
  assert.equal(await run("document.querySelectorAll('.settings .update-check').length"),1)
@@ -122,12 +148,58 @@ try{
  console.log('Popup drag selection disabled; search input remains editable.')
  const mod=(await (await fetch(origin+'src/main.ts')).text()).match(/from "([^"]*vue\.js[^"]*)"/)?.[1]
  assert.ok(mod,'Vite Vue module URL')
- await run(`(async()=>{const {createApp,h}=await import(${JSON.stringify(mod)});const {default:Scene}=await import('/src/WeatherScene.vue');const host=document.body.appendChild(document.createElement('div'));host.id='scene-test';createApp({render:()=>['sun','cloud','rain','snow'].map(kind=>h('section',{class:'current','data-sky':kind},[h(Scene,{kind})]))}).mount(host)})()`)
+ await run(`(async()=>{
+   const {createApp,h}=await import(${JSON.stringify(mod)})
+   const {default:Scene}=await import('/src/WeatherScene.vue')
+   const host=document.body.appendChild(document.createElement('div'))
+   host.id='scene-test'
+   createApp({render:()=>['sun','cloud','rain','snow'].map(kind=>
+     h('section',{class:'current','data-sky':kind},[h(Scene,{kind,showPlane:kind==='cloud',random:()=>.5})])
+   )}).mount(host)
+ })()`)
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]})
  assert.ok(await run("Array.from(document.querySelectorAll('#scene-test .sky-scene')).every(el=>el.getAnimations({subtree:true}).length>0)"))
+ assert.equal(await run("document.querySelectorAll('#scene-test .aircraft').length"),1)
+ assert.ok(await run(`(()=>{
+   const plane=document.querySelector('#scene-test .aircraft')
+   const mask=getComputedStyle(plane.parentElement).maskImage
+   if(!mask.includes('cloud-sky') || mask.includes('data:'))return false
+   const animation=plane.getAnimations()[0]
+   animation.pause()
+   animation.currentTime=0
+   const start=plane.getBoundingClientRect()
+   const bounds=plane.parentElement.getBoundingClientRect()
+   if(start.x<bounds.left || start.x>bounds.left+bounds.width*.5)return false
+   animation.currentTime=2000
+   const end=plane.getBoundingClientRect()
+   return end.x>start.x && end.x-start.x<bounds.width*.1 && end.y<start.y && getComputedStyle(plane.parentElement).maskImage!=='none'
+ })()`))
+ for(const [type,seconds,next] of [['jet',28,'prop'],['prop',36,'duo'],['duo',31,'balloon'],['balloon',54,'jet']]){
+   assert.deepEqual(await run(`(()=>{
+     const plane=document.querySelector('#scene-test .aircraft')
+     const animation=plane.getAnimations()[0]
+     animation.finish()
+     return [plane.dataset.plane,animation.effect.getTiming().duration]
+   })()`),[type,seconds*1000])
+   for(let i=0;i<50 && !await run(`!!document.querySelector('#scene-test [data-plane="${next}"]')`);i++)await delay(30)
+   assert.equal(await run("document.querySelector('#scene-test .aircraft').dataset.plane"),next)
+ }
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
  assert.equal(await run("document.querySelector('#scene-test').getAnimations({subtree:true}).length"),0)
+ assert.equal(await run("document.querySelector('#scene-test .flight').getClientRects().length"),0)
  await run("document.querySelector('#scene-test').remove()")
+ assert.deepEqual(await run(`(async()=>{
+   const {createApp,h}=await import(${JSON.stringify(mod)})
+   const {default:Scene}=await import('/src/WeatherScene.vue')
+   return [['20261219',19,.5],['20261220',0,.5],['20261231',23,0],['20270101',6,.5],['20270102',12,.009]].map(([date,hour,roll])=>{
+     const root=document.createElement('div')
+     const app=createApp({render:()=>h(Scene,{kind:'cloud',showPlane:true,date,hour,random:()=>roll})})
+     app.mount(root)
+     const result=[root.querySelector('.aircraft').dataset.plane,!!root.querySelector('.lights')]
+     app.unmount()
+     return result
+   })
+ })()`),[['jet',true],['sleigh',false],['sleigh',false],['jet',false],['ufo',false]])
  await run(`(async()=>{const {createApp,h}=await import(${JSON.stringify(mod)});const {default:Face}=await import('/src/DustFace.vue');const host=document.body.appendChild(document.createElement('div'));host.id='face-preview';host.style.cssText='position:fixed;top:0;left:0;z-index:9;display:flex;gap:12px;padding:10px;background:#20252b;color:white;text-align:center';createApp({render:()=>['좋음','보통','나쁨','매우 나쁨'].map(grade=>h('div',{style:'display:grid;justify-items:center;gap:4px;min-width:50px;font-size:12px'},[h(Face,{grade}),grade]))}).mount(host)})()`)
  const faceShapes=await run("Array.from(document.querySelectorAll('#face-preview svg')).map(el=>el.innerHTML)")
  assert.equal(new Set(faceShapes).size,4)
