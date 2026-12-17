@@ -88,9 +88,8 @@ try{
  assert.ok(await run("Array.from(document.querySelectorAll('main h1,main .day b,main button')).every(el=>getComputedStyle(el).userSelect==='none')"))
  await run(`(() => {
    const observation={station:'서초구',time:'2026-12-16 16:00',pm10:{value:82,status:'나쁨'},pm25:{value:80,status:'매우 나쁨'}}
-   localStorage.setItem('air-region','방배3동')
-   localStorage.setItem('air-quality-v1',JSON.stringify({observation,message:'',fetched:Date.now()}))
-   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v1'}))
+   localStorage.setItem('air-quality-v2:방배3동',JSON.stringify({observation,message:'',fetched:Date.now()}))
+   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v2:방배3동'}))
  })()`)
  assert.deepEqual(await run("Array.from(document.querySelectorAll('.air .dust-face'),el=>el.dataset.grade)"),['나쁨','매우 나쁨'])
  assert.equal(await run("document.querySelector('.readings').dataset.grade"),'매우 나쁨')
@@ -101,10 +100,10 @@ try{
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
  assert.equal(await run("document.querySelector('.airflow circle').getAnimations()[0].playState"),'paused')
  await run(`(()=>{
-   const state=JSON.parse(localStorage.getItem('air-quality-v1'))
+   const state=JSON.parse(localStorage.getItem('air-quality-v2:방배3동'))
    state.observation.pm25={value:55,status:'나쁨'}
-   localStorage.setItem('air-quality-v1',JSON.stringify(state))
-   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v1'}))
+   localStorage.setItem('air-quality-v2:방배3동',JSON.stringify(state))
+   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v2:방배3동'}))
  })()`)
  assert.deepEqual(await run(`(()=>{
    const face=document.querySelector('.readings .shared-face')
@@ -113,6 +112,17 @@ try{
      face.getBoundingClientRect().width,face.getBoundingClientRect().right<values[0].getBoundingClientRect().left,
      ...values.map(el=>el.textContent)]
  })()`),[1,'나쁨',52,true,'82','55'])
+ await run(`(()=>{
+   const key='air-quality-v2:방배3동'
+   const state=JSON.parse(localStorage.getItem(key))
+   localStorage.setItem(key,JSON.stringify({...state,message:'HTTP 503',fetched:Date.now()-3600000+1500}))
+   window.dispatchEvent(new StorageEvent('storage',{key}))
+ })()`)
+ assert.equal(await run("document.querySelector('.air .dust-face').dataset.grade"),'나쁨')
+ assert.ok(await run("!!document.querySelector('.air p span')"))
+ await delay(1650)
+ assert.deepEqual(await run("Array.from(document.querySelectorAll('.air strong'),el=>el.textContent)"),['—','—'])
+ assert.equal(await run("document.querySelector('.air .dust-face').dataset.grade"),'미확인')
  await run("document.querySelector('header nav button').click()")
  assert.equal(await run("document.querySelector('.region-search').open"),false)
  assert.equal(await run("document.querySelectorAll('.settings .update-check').length"),1)

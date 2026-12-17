@@ -10,7 +10,7 @@ import UpdateCheck from './UpdateCheck.vue'
 import {t,locale,languages,languageKey,preferredLanguage,setLanguage,conditionLabel,messageLabel,formatHour,formatDay,updated} from './i18n'
 import DustFace from './DustFace.vue'
 import LanguageFlag from './LanguageFlag.vue'
-import {airKey,airGrade,readAir,emptyAir,type Observation} from './air'
+import {airKey,airGrade,airLifetime,visibleAir,receivedAir,readAir,type Observation} from './air'
 import {outlook, icon, motion, tone, regions, type Snapshot} from './model'
 import {searchKorea} from './korea'
 const desktop='__TAURI_INTERNALS__' in window
@@ -120,7 +120,7 @@ watch([query,locale,pickingCity,overseas],([input,lang,open,global],_,onCleanup)
   },300)
   onCleanup(()=>{active=false;clearTimeout(timer)})
 })
-function savedAir(){return localStorage.getItem('air-region')===place.value?readAir():emptyAir}
+function savedAir(){return readAir(selectedId.value,place.value)}
 const air=ref(savedAir())
 let airRequest=0
 async function refreshAir(){
@@ -129,15 +129,23 @@ async function refreshAir(){
   try{
     const observation=await invoke<Observation>('air_quality',{region})
     if(region!==place.value || id!==airRequest)return
-    air.value={observation,message:'',fetched:Date.now()}
+    air.value=receivedAir(air.value,observation,Date.now())
   }catch(e){
     if(region!==place.value || id!==airRequest)return
     air.value={...air.value,message:String(e)}
   }
-  localStorage.setItem('air-region',region)
-  localStorage.setItem(airKey,JSON.stringify(air.value))
+  now.value=Date.now()
+  localStorage.setItem(airKey(selectedId.value),JSON.stringify(air.value))
 }
 const now=ref(Date.now()), result=ref<Snapshot>({data:null,message:'',config:''})
+watch(()=>air.value.fetched,(fetched,_,onCleanup)=>{
+  now.value=Date.now()
+  const remaining=fetched+airLifetime-now.value
+  if(remaining<=0 || remaining>airLifetime)return
+  const expiry=setTimeout(()=>{now.value=Date.now()},remaining)
+  onCleanup(()=>clearTimeout(expiry))
+},{immediate:true})
+const shownAir=computed(()=>visibleAir(air.value,now.value))
 const view=computed(()=>outlook(result.value.data,now.value))
 const temp=(n:number|null)=>n==null?'—':Math.round(n)+'°'
 const pct=(n:number|null)=>n==null?'—':n+'%'
@@ -145,9 +153,10 @@ const grade=computed(()=>airGrade(air.value,now.value))
 const title=computed(()=>{
   if(!place.value)return t('도시 선택')
   const weather=placeName.value+' · '+conditionLabel(view.value.text)+' · '+(view.value.temp==null?t('기온 정보 없음'):temp(view.value.temp)+'C')
-  const obs=air.value.observation
+  const obs=shownAir.value
   const lines=[weather,t('강수 확률')+' '+(view.value.pop==null?t('정보 없음'):pct(view.value.pop)),t('대기질')+' · '+t(grade.value)]
   if(obs)lines.push('PM10 '+t(obs.pm10.status)+'  /  PM2.5 '+t(obs.pm25.status),obs.time+' '+(obs.timezone ?? 'KST'))
+  if(obs && air.value.message)lines.push(t('마지막 수신 자료 표시'))
   return lines.join('\r\n')
 })
 const scale=computed(()=>{const v=view.value.days.flatMap(d=>[d.min,d.max]).filter(n=>n!=null);return [Math.min(...v),Math.max(...v)]})
@@ -187,7 +196,7 @@ function choose(name:string){
 }
 function sync(e:StorageEvent){
   if(e.key===languageKey)locale.value=preferredLanguage()
-  if(e.key===airKey)air.value=savedAir()
+  if(e.key===airKey(selectedId.value)){now.value=Date.now();air.value=savedAir()}
   if(e.key===favoritesKey)favorites.value=readFavorites()
   if(e.key==='region')selectRegion(localStorage.getItem('region') || '')
   if(e.key==='refreshed')void refresh()
@@ -293,7 +302,7 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
   <div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{conditionLabel(view.text)}}</span></div>
 <div class="metrics"><span>{{t('강수 확률')}} <b>{{pct(view.pop)}}</b></span><span>{{t('습도')}} <b>{{pct(view.humidity)}}</b></span><span>{{t('바람')}} <b>{{view.wind==null?'—':view.wind+' m/s'}}</b></span><span>{{t('체감')}} <b>{{temp(view.feels)}}</b></span></div></section>
 <aside v-if="result.message" role="status">{{messageLabel(result.message)}} <small v-if="result.data && now/1000-result.data.updated>=900">{{t('저장된 예보 표시')}}</small><code v-if="result.message.includes('serviceKey')">{{result.config}}</code></aside>
-<AirQuality :grade="grade" :modeled="!domestic" :observation="air.observation" :message="air.message"/>
+<AirQuality :grade="grade" :modeled="!domestic" :observation="shownAir" :message="air.message"/>
 <div class="forecast-tabs" role="tablist" :aria-label="t('예보 기간')" @keydown="tabKey">
   <button v-for="tab in tabs" :key="tab" role="tab" :id="tab+'-tab'" :aria-selected="activeTab===tab" :aria-controls="tab+'-panel'" :tabindex="activeTab===tab?0:-1" @click="selectTab(tab)">{{t(tab==='hourly'?'시간별 예보':'주간 날씨')}}</button>
 </div>

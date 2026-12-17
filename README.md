@@ -31,7 +31,7 @@ Installed builds store the key in `%APPDATA%\local.weathermonitor.desktop\weathe
 
 ## Reading the widget
 
-- The face beside the temperature shows the worse available hourly grade for PM10 and PM2.5. Blue indicates good, green moderate, orange poor and red very poor. A gray question mark indicates unavailable data. The tooltip gives both grades and the observation time.
+- The face beside the temperature shows the worse available hourly grade for PM10 and PM2.5. Blue indicates good, green moderate, orange poor and red very poor. If a request fails or both readings are missing, the app shows the last readings received for that location less than an hour ago. The popup and tooltip label them as previous data. With no recent readings, a gray question mark appears. The tooltip gives both grades and the observation time.
 - In South Korea, AirKorea readings come from the nearest eligible station within 35 km of the district reference point and refresh independently every 15 minutes. Domestic times use Korea Standard Time.
 - The forecast popup remembers the last hourly or weekly tab you opened. Press Esc or click outside to close it. Taskbar animations respect the system's reduced-motion setting.
 - For KMA forecasts, the app prefers current observations for temperature, humidity and wind, and estimates wind chill in cold, windy conditions. Morning and afternoon rain chances use the highest available hourly probability for short-range forecasts and the provider's period probability for medium-range forecasts. A dash indicates missing data.
