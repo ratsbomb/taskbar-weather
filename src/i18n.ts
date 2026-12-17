@@ -13,9 +13,16 @@ export const locale=ref<Locale>(preferredLanguage())
 watch(locale,value=>{document.documentElement.lang=value},{immediate:true})
 export function setLanguage(value:Locale){locale.value=value;localStorage.setItem(languageKey,value)}
 const dictionary:Record<string,[string,string]>={
+  "대기질 얼굴 안내":["Air quality faces","空気質の顔アイコン"],
+  "작업 표시줄에는 PM10과 PM2.5 중 더 나쁜 등급이 표시됩니다.":["The taskbar shows the worse of the PM10 and PM2.5 grades.","タスクバーには PM10 と PM2.5 のうち悪い方の等級が表示されます。"],
+  "웃는 얼굴":["Smiling face","笑顔"],
+  "무표정한 얼굴":["Neutral face","無表情"],
+  "마스크를 쓴 얼굴":["Face with a mask","マスクを着けた顔"],
+  "방독면을 쓴 얼굴":["Face with a gas mask","防毒マスクを着けた顔"],
+  "물음표 · 현재 등급을 확인할 수 없음":["Question mark · current grade unavailable","疑問符 · 現在の等級は不明"],
   "업데이트 확인":["Check for updates","更新を確認"],
   "업데이트 확인 중…":["Checking for updates…","更新を確認中…"],
-  "설치 버전":["Installed","インストール済み"],
+  "업데이트":["Updates","アップデート"],
   "최신 공개 버전":["Latest release","最新の公開版"],
   "새 버전이 있습니다.":["An update is available.","新しいバージョンがあります。"],
   "사용 가능한 업데이트가 없습니다.":["No update available.","利用可能な更新はありません。"],
@@ -42,7 +49,6 @@ const dictionary:Record<string,[string,string]>={
   "동 이름 입력":["Neighborhood name","町名を入力"],
   "일치하는 지역이 없습니다.":["No matching cities or neighborhoods.","一致する地域がありません。"],
   "Windows 로그인 시 시작":["Start at Windows sign-in","Windows ログイン時に起動"],
-  "앱 종료":["Quit app","アプリを終了"],
   "개인 API 키":["Personal API key","個人用 API キー"],
   "공공데이터포털에서 발급한 원본(Decoding) 키를 입력하세요.":["Enter your decoded key from Korea’s Public Data Portal.","韓国の公共データポータルで発行されたデコード済みのキーを入力してください。"],
   "저장된 키 있음":["A key is saved on this PC.","この PC にキーが保存されています。"],

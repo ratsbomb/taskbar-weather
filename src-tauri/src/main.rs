@@ -46,10 +46,6 @@ fn dismiss_details(window: tauri::WebviewWindow) -> tauri::Result<()> {
     }
     Ok(())
 }
-#[tauri::command]
-fn quit(app: tauri::AppHandle) {
-    app.exit(0);
-}
 
 #[tauri::command]
 fn tooltip(window: tauri::WebviewWindow, text: String) -> Result<(), String> {
@@ -119,8 +115,7 @@ fn main() {
             set_startup,
             tooltip,
             toggle_details,
-            dismiss_details,
-            quit
+            dismiss_details
         ])
         .on_window_event(|w, e| {
             if w.label() == "details" {

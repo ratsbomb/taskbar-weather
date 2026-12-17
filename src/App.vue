@@ -3,6 +3,7 @@ import {computed, ref, watch, onMounted, onUnmounted} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
 import {getCurrentWindow} from '@tauri-apps/api/window'
 import WeatherGlyph from './WeatherGlyph.vue'
+import WeatherScene from './WeatherScene.vue'
 import AirQuality from './AirQuality.vue'
 import ConnectionSettings from './ConnectionSettings.vue'
 import UpdateCheck from './UpdateCheck.vue'
@@ -75,6 +76,10 @@ function favoriteName(region:string){
   return c ? c.name+' · '+c.country_code : t(region)
 }
 const matches=ref<City[]>([]),searchStatus=ref('')
+const faceGuide=[
+  ['좋음','웃는 얼굴'],['보통','무표정한 얼굴'],['나쁨','마스크를 쓴 얼굴'],
+  ['매우 나쁨','방독면을 쓴 얼굴'],['미확인','물음표 · 현재 등급을 확인할 수 없음'],
+]
 const showWheelCity=ref(false)
 let wheelCityTimer:ReturnType<typeof setTimeout>|undefined
 function cycleFavorite(steps:number){
@@ -217,17 +222,40 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
   <h1 v-else>{{t('도시 선택')}}</h1>
   <nav>
     <button v-if="settings" class="back-weather" @click="settings=false"><span aria-hidden="true">←</span> {{t('날씨로 돌아가기')}}</button>
-    <button v-else-if="place" :aria-label="t('설정')" :title="t('설정')" @click="settings=true">⚙</button>
-    <button :aria-label="t('닫기')" @click="close">×</button>
+    <button v-else-if="place" class="header-icon" :aria-label="t('설정')" :title="t('설정')" @click="settings=true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="m9.8 3 .5-1h3.4l.5 2.2 1.6.9 2.1-.6 1.7 2.9-1.5 1.6v2l1.5 1.6-1.7 2.9-2.1-.6-1.6.9-.5 2.2h-3.4l-.5-2.2-1.6-.9-2.1.6-1.7-2.9L5.9 11V9L4.4 7.4l1.7-2.9 2.1.6 1.6-.9z" transform="translate(0 2)"/>
+        <circle cx="12" cy="12" r="3.1"/>
+      </svg>
+    </button>
+    <button class="header-icon close-popup" :aria-label="t('닫기')" :title="t('닫기')" @click="close">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 2.8v9.4M7.2 5.8a8.3 8.3 0 1 0 9.6 0"/></svg>
+    </button>
   </nav>
 </header>
 <section v-if="pickingCity" class="settings"><h2 v-if="place">{{t('설정')}}</h2><div>{{t('언어')}}</div>
 <div class="languages" role="group" :aria-label="t('언어')"><button v-for="(name,code) in languages" :key="code" :lang="code" :aria-pressed="locale===code" @click="setLanguage(code)"><LanguageFlag :language="code"/>{{name}}</button></div>
 
-<label>{{t('지역 검색')}}<input v-model="query" :placeholder="t('도시 또는 동 이름')"></label><button v-for="r in (place || query.trim() ? choices : [])" :key="r" @click="choose(r)">{{t('서울특별시 · 서초구')}} · {{t(r)}}</button><button v-for="c in matches" :key="JSON.stringify(c)" @click="choose(JSON.stringify(c))">{{c.name}} · {{context(c)}}</button><small>GeoNames · Open-Meteo</small><p v-if="searchStatus" role="status">{{t(searchStatus)}}</p><p v-else-if="query.trim().length>=2 && !choices.length && !matches.length">{{t('일치하는 지역이 없습니다.')}}</p>
-<UpdateCheck/>
+<details class="settings-fold region-search" :open="!place">
+  <summary>{{t('지역 검색')}} <small v-if="place">{{placeName}}</small></summary>
+  <div class="search-fields"><label><input v-model="query" :aria-label="t('지역 검색')" :placeholder="t('도시 또는 동 이름')"></label>
+    <button v-for="r in (place || query.trim() ? choices : [])" :key="r" @click="choose(r)">{{t('서울특별시 · 서초구')}} · {{t(r)}}</button>
+    <button v-for="c in matches" :key="JSON.stringify(c)" @click="choose(JSON.stringify(c))">{{c.name}} · {{context(c)}}</button>
+    <small>GeoNames · Open-Meteo</small><p v-if="searchStatus" role="status">{{t(searchStatus)}}</p><p v-else-if="query.trim().length>=2 && !choices.length && !matches.length">{{t('일치하는 지역이 없습니다.')}}</p>
+  </div>
+</details>
 <template v-if="place"><ConnectionSettings @saved="manual"/>
-<label><input type="checkbox" :checked="enabled" @change="changeStartup"> {{t('Windows 로그인 시 시작')}}</label><button @click="invoke('quit')">{{t('앱 종료')}}</button></template></section>
+<details class="settings-fold face-guide">
+  <summary>{{t('대기질 얼굴 안내')}}</summary>
+  <p>{{t('작업 표시줄에는 PM10과 PM2.5 중 더 나쁜 등급이 표시됩니다.')}}</p>
+  <div v-for="[level,description] in faceGuide" :key="level" class="guide-row">
+    <DustFace :grade="level"/><b>{{t(level)}}</b><span>{{t(description)}}</span>
+  </div>
+</details>
+<label><input type="checkbox" :checked="enabled" @change="changeStartup"> {{t('Windows 로그인 시 시작')}}</label>
+</template>
+<UpdateCheck/>
+</section>
 <template v-else>
 <div class="favorites" role="group" :aria-label="t('즐겨찾기')">
   <button class="favorite-toggle" :aria-pressed="isFavorite" @click="toggleFavorite">
@@ -235,7 +263,7 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
   </button>
   <button v-for="item in favorites" :key="regionId(item)" :aria-current="regionId(item)===selectedId?'location':undefined" :title="parseCity(item)?.admin1" @click="choose(item)">{{favoriteName(item)}}</button>
 </div>
-<section class="current" :data-sky="motion(view.text)"><div class="sky-scene" aria-hidden="true"><i></i></div><div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{conditionLabel(view.text)}}</span></div>
+<section class="current" :data-sky="motion(view.text)"><WeatherScene :kind="motion(view.text)"/><div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{conditionLabel(view.text)}}</span></div>
 <div class="metrics"><span>{{t('강수 확률')}} <b>{{pct(view.pop)}}</b></span><span>{{t('습도')}} <b>{{pct(view.humidity)}}</b></span><span>{{t('바람')}} <b>{{view.wind==null?'—':view.wind+' m/s'}}</b></span><span>{{t('체감')}} <b>{{temp(view.feels)}}</b></span></div></section>
 <aside v-if="result.message" role="status">{{messageLabel(result.message)}} <small v-if="result.data && now/1000-result.data.updated>=900">{{t('저장된 예보 표시')}}</small><code v-if="result.message.includes('serviceKey')">{{result.config}}</code></aside>
 <AirQuality :grade="grade" :modeled="!domestic" :observation="air.observation" :message="air.message"/>
