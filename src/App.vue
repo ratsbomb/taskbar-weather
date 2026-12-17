@@ -51,6 +51,8 @@ function parseCity(region:string):City|null {
 }
 const city=computed(()=>parseCity(place.value))
 const domestic=computed(()=>!city.value || city.value.country_code==='KR')
+const configured=ref(false)
+const useKma=computed(()=>domestic.value && configured.value)
 const placeName=computed(()=>city.value?.name ?? t(place.value))
 function context(c:City){
   const country=new Intl.DisplayNames([locale.value],{type:'region'}).of(c.country_code)
@@ -120,7 +122,10 @@ watch([query,locale,pickingCity,overseas],([input,lang,open,global],_,onCleanup)
   },300)
   onCleanup(()=>{active=false;clearTimeout(timer)})
 })
-function savedAir(){return readAir(selectedId.value,place.value)}
+// Existing domestic cache entries were all AirKorea observations.
+const modeledKorea=computed(()=>domestic.value && !configured.value)
+const airId=computed(()=>modeledKorea.value?'open-meteo:'+selectedId.value:selectedId.value)
+function savedAir(){return readAir(airId.value,place.value,!modeledKorea.value)}
 const air=ref(savedAir())
 let airRequest=0
 async function refreshAir(){
@@ -137,7 +142,7 @@ async function refreshAir(){
     air.value={...air.value,message:String(e)}
   }
   now.value=Date.now()
-  localStorage.setItem(airKey(selectedId.value),JSON.stringify(air.value))
+  localStorage.setItem(airKey(airId.value),JSON.stringify(air.value))
 }
 const now=ref(Date.now()), result=ref<Snapshot>({data:null,message:'',config:''})
 watch(()=>air.value.fetched,(fetched,_,onCleanup)=>{
@@ -148,6 +153,7 @@ watch(()=>air.value.fetched,(fetched,_,onCleanup)=>{
   onCleanup(()=>clearTimeout(expiry))
 },{immediate:true})
 const shownAir=computed(()=>visibleAir(air.value,now.value))
+const kmaForecast=computed(()=>result.value.data ? !result.value.data.global : useKma.value)
 const view=computed(()=>outlook(result.value.data,now.value))
 const temp=(n:number|null)=>n==null?'—':Math.round(n)+'°'
 const pct=(n:number|null)=>n==null?'—':n+'%'
@@ -187,10 +193,18 @@ function selectRegion(name:string){
   showWheelCity.value=false
   airRequest++
   place.value=name
+  reloadSources()
+}
+function reloadSources(force=false){
   air.value=savedAir()
   result.value={data:null,message:'',config:''}
   void refreshAir()
-  void refresh()
+  void refresh(force)
+}
+function keyChanged(saved:boolean){
+  configured.value=saved
+  if(domestic.value)reloadSources(true)
+  localStorage.setItem('weather-key-changed',String(Date.now()))
 }
 function choose(name:string){
   localStorage.setItem('region',name)
@@ -198,7 +212,8 @@ function choose(name:string){
 }
 function sync(e:StorageEvent){
   if(e.key===languageKey)locale.value=preferredLanguage()
-  if(e.key===airKey(selectedId.value)){now.value=Date.now();air.value=savedAir()}
+  if(e.key===airKey(airId.value)){now.value=Date.now();air.value=savedAir()}
+  if(e.key==='weather-key-changed')void loadKey()
   if(e.key===favoritesKey)favorites.value=readFavorites()
   if(e.key==='region')selectRegion(localStorage.getItem('region') || '')
   if(e.key==='refreshed')void refresh()
@@ -222,13 +237,19 @@ let airTimer:ReturnType<typeof setTimeout>
 let wheelListener:Promise<()=>void>|undefined
 const widgetHovered=ref(false)
 let hoverListener:Promise<()=>void>|undefined
+async function loadKey(){
+  if(desktop){
+    try{configured.value=await invoke<boolean>('has_key')}
+    catch(e){result.value.message=String(e);return}
+  }
+  reloadSources()
+}
 onMounted(()=>{
   document.body.classList.toggle('widget',!details)
   if(desktop && !details)wheelListener=getCurrentWindow().listen<number>('favorite-wheel',e=>cycleFavorite(e.payload))
   if(desktop && !details)hoverListener=getCurrentWindow().listen<boolean>('widget-hover',e=>{widgetHovered.value=e.payload})
   if(desktop && !details && !place.value)void invoke('toggle_details',{showOnly:true})
-  void refresh()
-  if(details)void refreshAir()
+  void loadKey()
   if(desktop && details)void invoke<boolean>('startup').then(v=>enabled.value=v)
   timer=setInterval(()=>{void refresh()},60000)
   window.addEventListener('storage',sync);window.addEventListener('keydown',key);window.addEventListener('focus',focus)
@@ -287,7 +308,7 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
     <small>{{overseas?'GeoNames · Open-Meteo':t('기상청 행정구역 · 오프라인 검색')}}</small><p v-if="searchStatus" role="status">{{t(searchStatus)}}</p><p v-else-if="query.trim().length>=2 && !choices.length && !matches.length">{{t('일치하는 지역이 없습니다.')}}</p>
   </div>
 </details>
-<template v-if="place"><ConnectionSettings @saved="manual"/>
+<template v-if="place"><ConnectionSettings :configured="configured" @saved="keyChanged"/>
 <details class="settings-fold face-guide">
   <summary>{{t('대기질 얼굴 안내')}}</summary>
   <p>{{t('작업 표시줄에는 PM10과 PM2.5 중 더 나쁜 등급이 표시됩니다.')}}</p>
@@ -309,7 +330,7 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
   <div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{conditionLabel(view.text)}}</span></div>
 <div class="metrics"><span>{{t('강수 확률')}} <b>{{pct(view.pop)}}</b></span><span>{{t('습도')}} <b>{{pct(view.humidity)}}</b></span><span>{{t('바람')}} <b>{{view.wind==null?'—':view.wind+' m/s'}}</b></span><span>{{t('체감')}} <b>{{temp(view.feels)}}</b></span></div></section>
 <aside v-if="result.message" role="status">{{messageLabel(result.message)}} <small v-if="result.data && now-result.data.updated*1000>=refreshIntervalMs">{{t('저장된 예보 표시')}}</small><code v-if="result.message.includes('serviceKey')">{{result.config}}</code></aside>
-<AirQuality :grade="grade" :modeled="!domestic" :observation="shownAir" :message="air.message"/>
+<AirQuality :grade="grade" :modeled="!useKma" :observation="shownAir" :message="air.message"/>
 <div class="forecast-tabs" role="tablist" :aria-label="t('예보 기간')" @keydown="tabKey">
   <button v-for="tab in tabs" :key="tab" role="tab" :id="tab+'-tab'" :aria-selected="activeTab===tab" :aria-controls="tab+'-panel'" :tabindex="activeTab===tab?0:-1" @click="selectTab(tab)">{{t(tab==='hourly'?'시간별 예보':'주간 날씨')}}</button>
 </div>
@@ -336,7 +357,7 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
 </div>
 <div class="range"><small v-if="horizontalWeek">{{t('최저 · 최고')}}</small><span>{{temp(d.min)}} / {{temp(d.max)}}</span><div><i v-if="d.min!=null && d.max!=null" :style="{left:position(d.min)+'%',width:Math.max(3,position(d.max)-position(d.min))+'%'}"></i></div></div></div>
 </div>
-<small>{{city?(domestic?t('중기예보 기준 도시')+' · '+(result.data?.basis.split(' · ')[1] ?? '—'):result.data?.basis):t('중기예보 권역 · 서울·인천·경기 / 기온 · 서울')}}</small></section></template>
-<footer v-if="place"><small :title="result.data?.basis">{{domestic?t('기상청'):'Open-Meteo'}} · {{result.data?updated(Math.max(0,Math.floor((now/1000-result.data.updated)/60))):t('수신 대기')}}</small><button :disabled="busy" @click="manual">{{busy?t('조회 중…'):'↻ '+t('새로고침')}}</button></footer>
+<small>{{!kmaForecast?result.data?.basis:city?t('중기예보 기준 도시')+' · '+(result.data?.basis.split(' · ')[1] ?? '—'):t('중기예보 권역 · 서울·인천·경기 / 기온 · 서울')}}</small></section></template>
+<footer v-if="place"><small :title="result.data?.basis">{{kmaForecast?t('기상청'):'Open-Meteo'}} · {{result.data?updated(Math.max(0,Math.floor((now/1000-result.data.updated)/60))):t('수신 대기')}}</small><button :disabled="busy" @click="manual">{{busy?t('조회 중…'):'↻ '+t('새로고침')}}</button></footer>
 </main>
 </template>

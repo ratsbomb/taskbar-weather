@@ -107,6 +107,7 @@ fn main() {
             service::cached_forecast,
             service::has_key,
             service::save_key,
+            service::remove_key,
             service::check_services,
             service::open_service,
             service::open_release,

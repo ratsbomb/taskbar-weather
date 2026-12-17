@@ -25,10 +25,10 @@ export function airGrade(state:AirState,now:number){
   const ranks=[observation.pm10,observation.pm25].map(p=>grades.indexOf(readingGrade(p)))
   return grades[Math.max(...ranks)] ?? '미확인'
 }
-export function readAir(id:string,region:string):AirState{
+export function readAir(id:string,region:string,allowLegacy=true):AirState{
   try{
     const saved=localStorage.getItem(airKey(id))
-    const legacy=!saved && localStorage.getItem('air-region')===region ? localStorage.getItem('air-quality-v1') : null
+    const legacy=allowLegacy && !saved && localStorage.getItem('air-region')===region ? localStorage.getItem('air-quality-v1') : null
     return JSON.parse(saved || legacy || 'null') ?? emptyAir
   }
   catch{return emptyAir}

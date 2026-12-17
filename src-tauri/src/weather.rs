@@ -99,11 +99,13 @@ fn items(service: &str, route: &str, query: &str, key: &str) -> Result<Vec<Value
         &format!("dataType=JSON&pageNo=1&{query}"),
         key,
     )?;
-    if parsed
+    let code = parsed
         .pointer("/response/header/resultCode")
-        .and_then(Value::as_str)
-        != Some("00")
-    {
+        .and_then(Value::as_str);
+    if code == Some("03") {
+        return Err(error("발표 자료가 없습니다."));
+    }
+    if code != Some("00") {
         return Err(error(
             "기상청이 데이터를 제공하지 않았습니다. 키와 서비스 승인 상태를 확인해 주세요.",
         ));
@@ -120,7 +122,7 @@ pub fn issue_times(now: OffsetDateTime) -> (OffsetDateTime, OffsetDateTime, Offs
     // Use a cycle whose first forecast hour is no later than the current hour.
     let available = now - Duration::minutes(60);
     let short = available - Duration::hours(((available.hour() as i64 + 1) % 3) as i64);
-    let mid = if (now.hour(), now.minute()) < (18, 10) {
+    let mid = if now.hour() < 18 {
         now - Duration::days(1)
     } else {
         now
@@ -295,6 +297,12 @@ mod tests {
             forecast.land["wf5Am"], forecast.temperature["taMin5"], forecast.temperature["taMax5"]
         );
         assert!(!forecast.hourly.is_empty() && forecast.warning.is_empty());
+    }
+    #[test]
+    fn evening_uses_new_mid_forecast_immediately() {
+        let t = time::macros::datetime!(2026-12-17 18:00 +09:00);
+        assert_eq!(date(issue_times(t - Duration::seconds(1)).2), "20261216");
+        assert_eq!(date(issue_times(t).2), "20261217");
     }
     #[test]
     fn issuance_before_midnight_and_publication() {

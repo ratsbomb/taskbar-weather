@@ -60,25 +60,47 @@ fn read_key(path: &Path) -> Option<String> {
         .key;
     Some(key.trim().to_owned()).filter(|s| !s.is_empty())
 }
+// A key selects the Korean providers only for Korean locations.
+fn korean_key(city: &crate::city::City, path: &Path) -> Option<String> {
+    if city.country_code == "KR" {
+        read_key(path)
+    } else {
+        None
+    }
+}
 #[tauri::command]
 pub async fn air_quality(
     app: tauri::AppHandle,
     region: String,
 ) -> Result<crate::air::Observation, String> {
     let city = crate::city::City::parse(&region)?;
-    if city.country_code != "KR" {
-        return tauri::async_runtime::spawn_blocking(move || crate::air::global(&city))
-            .await
-            .map_err(|_| "대기질 조회 작업 실패")?;
-    }
-    let key = read_key(&config(&app)?).ok_or("설정 파일에 serviceKey를 입력하세요.")?;
+    let key = korean_key(&city, &config(&app)?);
+    tauri::async_runtime::spawn_blocking(move || fetch_air(&city, key.as_deref()))
+        .await
+        .map_err(|_| "대기질 조회 작업 실패")?
+}
+fn fetch_air(
+    city: &crate::city::City,
+    key: Option<&str>,
+) -> Result<crate::air::Observation, String> {
+    let Some(key) = key else {
+        return crate::air::global(city);
+    };
     let station = city.area().station;
     if station.is_empty() {
         return Err("가까운 측정소가 없습니다.".into());
     }
-    tauri::async_runtime::spawn_blocking(move || crate::air::fetch(&key, station))
-        .await
-        .map_err(|_| "대기질 조회 작업 실패")?
+    crate::air::fetch(key, station)
+}
+fn fetch_weather(
+    city: &crate::city::City,
+    key: Option<&str>,
+) -> Result<Forecast, crate::weather::Failure> {
+    let Some(key) = key else {
+        return crate::city::global(city);
+    };
+    let area = city.area();
+    Kma(area).fetch(key, area.grid)
 }
 #[tauri::command]
 pub fn has_key(app: tauri::AppHandle) -> Result<bool, String> {
@@ -89,6 +111,9 @@ fn persist_key(path: &Path, input: &str) -> Result<(), String> {
     if key.is_empty() || key.len() > 1024 || key.chars().any(char::is_whitespace) {
         return Err("invalidKey".into());
     }
+    write_key(path, key)
+}
+fn write_key(path: &Path, key: &str) -> Result<(), String> {
     let mut pending = tempfile::NamedTempFile::new_in(path.parent().ok_or("saveFailed")?)
         .map_err(|_| "saveFailed")?;
     serde_json::to_writer_pretty(&mut pending, &serde_json::json!({"serviceKey":key}))
@@ -98,15 +123,19 @@ fn persist_key(path: &Path, input: &str) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
+pub async fn remove_key(app: tauri::AppHandle) -> Result<(), String> {
+    let service = app.state::<Service>();
+    let mut entries = service.0.lock().await;
+    write_key(&config(&app)?, "")?;
+    entries.retain(|name, _| !name.starts_with("KR-"));
+    Ok(())
+}
+#[tauri::command]
 pub async fn save_key(app: tauri::AppHandle, key: String) -> Result<(), String> {
     let service = app.state::<Service>();
     let mut entries = service.0.lock().await;
     persist_key(&config(&app)?, &key)?;
-    for entry in entries.values_mut() {
-        entry.next = 0;
-        entry.attempt = 0;
-        entry.limited = false;
-    }
+    entries.retain(|name, _| !name.starts_with("KR-"));
     Ok(())
 }
 #[tauri::command]
@@ -166,16 +195,19 @@ impl Entry {
         requested >= self.next || (force && !self.limited && requested > self.attempt)
     }
 }
-fn cache_file(app: &tauri::AppHandle, region: &str) -> Result<PathBuf, String> {
-    let city = crate::city::City::parse(region)?;
-    let region = if city.country_code == "KR" {
+fn cache_id(city: &crate::city::City, use_kma: bool) -> String {
+    if use_kma {
         format!("KR-{}", city.area().code)
+    } else if city.country_code == "KR" {
+        format!("KR-open-meteo-{:.6}-{:.6}", city.latitude, city.longitude)
     } else {
         format!(
             "{}-{:.5}-{:.5}",
             city.country_code, city.latitude, city.longitude
         )
-    };
+    }
+}
+fn cache_file(app: &tauri::AppHandle, region: &str) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_cache_dir()
@@ -184,7 +216,9 @@ fn cache_file(app: &tauri::AppHandle, region: &str) -> Result<PathBuf, String> {
 }
 #[tauri::command]
 pub fn cached_forecast(app: tauri::AppHandle, region: String) -> Result<Option<Forecast>, String> {
-    Ok(fs::read(cache_file(&app, &region)?)
+    let city = crate::city::City::parse(&region)?;
+    let id = cache_id(&city, korean_key(&city, &config(&app)?).is_some());
+    Ok(fs::read(cache_file(&app, &id)?)
         .ok()
         .and_then(|s| serde_json::from_slice(&s).ok()))
 }
@@ -205,13 +239,17 @@ pub async fn forecast(
     let requested = now();
     let service = app.state::<Service>();
     let mut entries = service.0.lock().await;
-    let cache = cache_file(&app, &region)?;
-    let state = entries.entry(region).or_insert_with(|| {
+    let key = korean_key(&city, &path);
+    let id = cache_id(&city, key.is_some());
+    let cache = cache_file(&app, &id)?;
+    let state = entries.entry(id).or_insert_with(|| {
         let data: Option<Forecast> = fs::read(&cache)
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok());
         Entry {
-            next: data.as_ref().map_or(0, |s| s.updated + FORECAST_INTERVAL_SECS),
+            next: data
+                .as_ref()
+                .map_or(0, |s| s.updated + FORECAST_INTERVAL_SECS),
             message: data
                 .as_ref()
                 .map_or_else(String::new, |s| s.warning.clone()),
@@ -219,64 +257,86 @@ pub async fn forecast(
             ..Entry::default()
         }
     });
-    let key = read_key(&path).unwrap_or_default();
-    let message = if city.country_code == "KR" && key.is_empty() {
-        "설정 파일에 serviceKey를 입력한 뒤 새로고침하세요.".to_string()
-    } else {
-        if state.due(requested, force) {
-            let key = key.to_string();
-            match tauri::async_runtime::spawn_blocking(move || {
-                if city.country_code == "KR" {
-                    let area = city.area();
-                    Kma(area).fetch(&key, area.grid)
-                } else {
-                    crate::city::global(&city)
-                }
-            })
+    if state.due(requested, force) {
+        match tauri::async_runtime::spawn_blocking(move || fetch_weather(&city, key.as_deref()))
             .await
             .map_err(|_| "조회 작업 실패")?
-            {
-                Ok(data) => {
-                    if let Some(dir) = cache.parent() {
-                        let _ = fs::create_dir_all(dir);
-                    }
-                    let tmp = cache.with_extension("tmp");
-                    if let Ok(bytes) = serde_json::to_vec(&data) {
-                        if fs::write(&tmp, bytes).is_ok() {
-                            let _ = fs::rename(tmp, &cache);
-                        }
-                    }
-                    state.message = if data.warning.is_empty() {
-                        String::new()
-                    } else {
-                        data.warning.clone()
-                    };
-                    state.data = Some(data);
-                    state.failures = 0;
-                    state.next = now() + FORECAST_INTERVAL_SECS;
-                    state.limited = false;
+        {
+            Ok(data) => {
+                if let Some(dir) = cache.parent() {
+                    let _ = fs::create_dir_all(dir);
                 }
-                Err(e) => {
-                    state.failures += 1;
-                    state.message = e.0;
-                    state.limited = e.1 > 0;
-                    state.next =
-                        now() + retry(state.failures).max(e.1.min(i64::MAX as u64 / 2) as i64);
+                let tmp = cache.with_extension("tmp");
+                if let Ok(bytes) = serde_json::to_vec(&data) {
+                    if fs::write(&tmp, bytes).is_ok() {
+                        let _ = fs::rename(tmp, &cache);
+                    }
                 }
+                state.message = if data.warning.is_empty() {
+                    String::new()
+                } else {
+                    data.warning.clone()
+                };
+                state.data = Some(data);
+                state.failures = 0;
+                state.next = now() + FORECAST_INTERVAL_SECS;
+                state.limited = false;
             }
-            state.attempt = now();
+            Err(e) => {
+                state.failures += 1;
+                state.message = e.0;
+                state.limited = e.1 > 0;
+                state.next = now() + retry(state.failures).max(e.1.min(i64::MAX as u64 / 2) as i64);
+            }
         }
-        state.message.clone()
-    };
+        state.attempt = now();
+    }
     Ok(Snapshot {
         data: state.data.clone(),
-        message,
+        message: state.message.clone(),
         config: path.display().to_string(),
     })
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn korean_providers_require_a_saved_key_and_separate_caches() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("weather.local.json");
+        let kr = crate::city::City::parse("방배3동").unwrap();
+        let jp = crate::city::City::parse(
+            r#"{"name":"Tokyo","country_code":"JP","latitude":35.69,"longitude":139.69}"#,
+        )
+        .unwrap();
+        assert!(korean_key(&kr, &path).is_none());
+        let default = cache_id(&kr, false);
+        assert!(default.starts_with("KR-open-meteo-"));
+        persist_key(&path, "test-only").unwrap();
+        assert!(korean_key(&kr, &path).is_some());
+        assert_eq!(cache_id(&kr, true), "KR-1165062000");
+        assert!(korean_key(&jp, &path).is_none());
+        write_key(&path, "").unwrap();
+        assert!(korean_key(&kr, &path).is_none());
+    }
+    #[test]
+    #[ignore = "requires Open-Meteo network access"]
+    fn live_korea_without_key() {
+        let city = crate::city::City::parse("방배3동").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("weather.local.json");
+        write_key(&path, "").unwrap();
+        let key = korean_key(&city, &path);
+        let forecast = fetch_weather(&city, key.as_deref())
+            .unwrap()
+            .global
+            .unwrap();
+        assert_eq!(forecast["timezone"], "Asia/Seoul");
+        assert!(forecast["current"]["temperature_2m"].is_number());
+        assert!(forecast["daily"]["time"].as_array().unwrap().len() >= 7);
+        let air = serde_json::to_value(fetch_air(&city, key.as_deref()).unwrap()).unwrap();
+        assert!(air["pm10"]["value"].is_number() && air["pm25"]["value"].is_number());
+    }
     #[test]
     fn save_and_replace_local_key() {
         let dir = tempfile::tempdir().unwrap();

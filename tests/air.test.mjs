@@ -35,6 +35,7 @@ test('air readings stay with their city across favorite switches and upgrades',(
   const values=new Map([['air-region','방배3동'],['air-quality-v1',JSON.stringify(state)]])
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>values.get(k)??null}})
   assert.deepEqual(readAir('방배3동','방배3동'),state)
+  assert.equal(readAir('open-meteo:방배3동','방배3동',false).observation,null)
   assert.equal(readAir('Tokyo','Tokyo').observation,null)
   values.set(airKey('Tokyo'),JSON.stringify({...state,fetched:3000}))
   assert.equal(readAir('Tokyo','Tokyo').fetched,3000)

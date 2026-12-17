@@ -87,10 +87,12 @@ try{
  assert.equal(await run('window.getSelection().toString()'),'')
  assert.ok(await run("Array.from(document.querySelectorAll('main h1,main .day b,main button')).every(el=>getComputedStyle(el).userSelect==='none')"))
  await run(`(() => {
-   const observation={station:'서초구',time:'2026-12-16 16:00',pm10:{value:82,status:'나쁨'},pm25:{value:80,status:'매우 나쁨'}}
-   localStorage.setItem('air-quality-v2:방배3동',JSON.stringify({observation,message:'',fetched:Date.now()}))
-   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v2:방배3동'}))
+   const observation={station:'',time:'2026-12-16 16:00',pm10:{value:82,status:'나쁨'},pm25:{value:80,status:'매우 나쁨'}}
+   localStorage.setItem('air-quality-v2:open-meteo:방배3동',JSON.stringify({observation,message:'',fetched:Date.now()}))
+   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v2:open-meteo:방배3동'}))
  })()`)
+ assert.match(await run("document.querySelector('footer small').textContent"),/Open-Meteo/)
+ assert.match(await run("document.querySelector('.air').textContent"),/Open-Meteo · CAMS/)
  assert.deepEqual(await run("Array.from(document.querySelectorAll('.air .dust-face'),el=>el.dataset.grade)"),['나쁨','매우 나쁨'])
  assert.equal(await run("document.querySelector('.readings').dataset.grade"),'매우 나쁨')
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]})
@@ -100,10 +102,10 @@ try{
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
  assert.equal(await run("document.querySelector('.airflow circle').getAnimations()[0].playState"),'paused')
  await run(`(()=>{
-   const state=JSON.parse(localStorage.getItem('air-quality-v2:방배3동'))
+   const state=JSON.parse(localStorage.getItem('air-quality-v2:open-meteo:방배3동'))
    state.observation.pm25={value:55,status:'나쁨'}
-   localStorage.setItem('air-quality-v2:방배3동',JSON.stringify(state))
-   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v2:방배3동'}))
+   localStorage.setItem('air-quality-v2:open-meteo:방배3동',JSON.stringify(state))
+   window.dispatchEvent(new StorageEvent('storage',{key:'air-quality-v2:open-meteo:방배3동'}))
  })()`)
  assert.deepEqual(await run(`(()=>{
    const face=document.querySelector('.readings .shared-face')
@@ -113,7 +115,7 @@ try{
      ...values.map(el=>el.textContent)]
  })()`),[1,'나쁨',52,true,'82','55'])
  await run(`(()=>{
-   const key='air-quality-v2:방배3동'
+   const key='air-quality-v2:open-meteo:방배3동'
    const state=JSON.parse(localStorage.getItem(key))
    localStorage.setItem(key,JSON.stringify({...state,message:'HTTP 503',fetched:Date.now()-3600000+1500}))
    window.dispatchEvent(new StorageEvent('storage',{key}))
@@ -158,6 +160,7 @@ try{
  assert.match(await run("document.querySelector('.update-check [role=status]').textContent"),/다시 시도/)
  await run(`(()=>{window.__keyCalls=[];window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
    if(cmd==='save_key'||cmd==='check_services')window.__keyCalls.push([cmd,args.key])
+   if(cmd==='remove_key')window.__keyCalls.push([cmd])
    return cmd==='check_services'?[null,'HTTP 403',null]:undefined
  }};const input=document.querySelector('input[type=password]');input.value='fixture-only';input.dispatchEvent(new Event('input'));})()`)
  await run("document.querySelector('.connection .actions button:last-child').click()")
@@ -167,6 +170,13 @@ try{
  assert.equal(await run("document.querySelector('input[type=password]').value"),'')
  await run("document.querySelector('.connection .actions button:last-child').click()")
  assert.deepEqual(await run("window.__keyCalls"),[['check_services','fixture-only'],['save_key','fixture-only'],['check_services',null]])
+ assert.match(await run("document.querySelector('footer small').textContent"),/기상청/)
+ await run("document.querySelector('.connection summary').click()")
+ await run("document.querySelector('.remove-key button').click()")
+ assert.equal(await run("window.__keyCalls.length"),3)
+ await run("document.querySelector('.remove-key button').click()")
+ assert.deepEqual(await run("window.__keyCalls.at(-1)"),['remove_key'])
+ assert.match(await run("document.querySelector('footer small').textContent"),/Open-Meteo/)
  await run("delete window.__TAURI_INTERNALS__")
  assert.equal(await run("getComputedStyle(document.querySelector('input:not([type])')).userSelect"),'text')
  console.log('Popup drag selection disabled; search input remains editable.')
