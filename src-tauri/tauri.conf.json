@@ -1,7 +1,7 @@
 {
   "productName": "Weather Monitor",
   "identifier": "local.weathermonitor.desktop",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",

@@ -38,13 +38,16 @@ header nav .header-icon{display:grid;place-items:center;width:32px;height:32px;p
 .current[data-sky] .metrics{border-top:1px solid #ffffff47;padding-top:7px;color:#f0f5f8}
 .current[data-sky] .metrics b{color:white}
 .settings-header{position:sticky;top:-18px;z-index:1;background:var(--paper);padding-block:6px;border-bottom:1px solid var(--line);gap:8px}
-.settings-header>div{min-width:0}.settings-header h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.place-heading{min-width:0;overflow-wrap:anywhere}
+.place-row{display:flex;align-items:center;gap:8px}
+.place-row h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.place-row h1:lang(en){font-size:21px}
 .settings-header .back-weather{width:auto;padding-inline:10px;white-space:nowrap;font-size:13px;font-weight:600;background:var(--panel);color:var(--accent)}
 .wheel-city{max-width:100%;padding:3px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:6px;background:var(--paper);color:var(--ink);font-size:14px;font-weight:600}
 .settings .languages button{display:flex;align-items:center;justify-content:center;gap:6px}
 .favorites{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin}
-.favorites button{flex:none;padding:4px 8px;border:1px solid var(--line);font-size:12px}
-.favorites .favorite-toggle{color:var(--accent)}
+.favorites button,.place-row .favorite-toggle{flex:none;padding:4px 8px;border:1px solid var(--line);font-size:12px}
+.favorite-toggle{color:var(--accent);white-space:nowrap}
 .favorites [aria-current=location]{background:var(--panel);border-color:var(--accent);font-weight:600}
 main input:not([type=checkbox]) { user-select: text; }
 .languages{display:flex;gap:4px}.settings .languages button{flex:1;text-align:center;border:1px solid var(--line)}.languages button[aria-pressed=true]{background:var(--panel);font-weight:700}

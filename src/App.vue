@@ -10,7 +10,7 @@ import UpdateCheck from './UpdateCheck.vue'
 import {t,locale,languages,languageKey,preferredLanguage,setLanguage,conditionLabel,messageLabel,formatHour,formatDay,updated} from './i18n'
 import DustFace from './DustFace.vue'
 import LanguageFlag from './LanguageFlag.vue'
-import {airKey,airGrade,airLifetime,visibleAir,receivedAir,readAir,type Observation} from './air'
+import {airKey,airGrade,airLifetime,refreshIntervalMs,visibleAir,receivedAir,readAir,type Observation} from './air'
 import {outlook, icon, motion, tone, regions, type Snapshot} from './model'
 import {searchKorea} from './korea'
 const desktop='__TAURI_INTERNALS__' in window
@@ -124,7 +124,9 @@ function savedAir(){return readAir(selectedId.value,place.value)}
 const air=ref(savedAir())
 let airRequest=0
 async function refreshAir(){
+  clearTimeout(airTimer)
   if(!place.value || !desktop || !details)return
+  airTimer=setTimeout(refreshAir,refreshIntervalMs)
   const region=place.value,id=++airRequest
   try{
     const observation=await invoke<Observation>('air_quality',{region})
@@ -216,7 +218,7 @@ function focus(){
   void refresh()
 }
 let timer:ReturnType<typeof setInterval>
-let airTimer:ReturnType<typeof setInterval>
+let airTimer:ReturnType<typeof setTimeout>
 let wheelListener:Promise<()=>void>|undefined
 const widgetHovered=ref(false)
 let hoverListener:Promise<()=>void>|undefined
@@ -226,12 +228,12 @@ onMounted(()=>{
   if(desktop && !details)hoverListener=getCurrentWindow().listen<boolean>('widget-hover',e=>{widgetHovered.value=e.payload})
   if(desktop && !details && !place.value)void invoke('toggle_details',{showOnly:true})
   void refresh()
-  if(details){void refreshAir();airTimer=setInterval(refreshAir,15*60_000)}
+  if(details)void refreshAir()
   if(desktop && details)void invoke<boolean>('startup').then(v=>enabled.value=v)
   timer=setInterval(()=>{void refresh()},60000)
   window.addEventListener('storage',sync);window.addEventListener('keydown',key);window.addEventListener('focus',focus)
 })
-onUnmounted(()=>{clearInterval(timer);clearInterval(airTimer);window.removeEventListener('storage',sync);window.removeEventListener('keydown',key);window.removeEventListener('focus',focus)})
+onUnmounted(()=>{clearInterval(timer);clearTimeout(airTimer);window.removeEventListener('storage',sync);window.removeEventListener('keydown',key);window.removeEventListener('focus',focus)})
 watch(title,t=>{if(desktop && !details)void invoke('tooltip',{text:t})},{immediate:true})
 onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>stop());void hoverListener?.then(stop=>stop())})
 </script>
@@ -245,7 +247,15 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
 </button>
 <main v-else>
 <header :class="{'settings-header':settings}">
-  <div v-if="place"><small>{{city?context(city):t('서울특별시 · 서초구')}}</small><h1>{{placeName}}</h1></div>
+  <div v-if="place" class="place-heading">
+    <small>{{city?context(city):t('서울특별시 · 서초구')}}</small>
+    <div class="place-row">
+      <h1 :title="placeName">{{placeName}}</h1>
+      <button v-if="!settings" class="favorite-toggle" :aria-pressed="isFavorite" @click="toggleFavorite">
+        <span aria-hidden="true">{{isFavorite?'★':'☆'}}</span> {{t(isFavorite?'즐겨찾기 해제':'즐겨찾기 추가')}}
+      </button>
+    </div>
+  </div>
   <h1 v-else>{{t('도시 선택')}}</h1>
   <nav>
     <button v-if="settings" class="back-weather" @click="settings=false"><span aria-hidden="true">←</span> {{t('날씨로 돌아가기')}}</button>
@@ -290,10 +300,7 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
 <UpdateCheck/>
 </section>
 <template v-else>
-<div class="favorites" role="group" :aria-label="t('즐겨찾기')">
-  <button class="favorite-toggle" :aria-pressed="isFavorite" @click="toggleFavorite">
-    <span aria-hidden="true">{{isFavorite?'★':'☆'}}</span> {{t(isFavorite?'즐겨찾기 해제':'즐겨찾기 추가')}}
-  </button>
+<div v-if="favorites.length" class="favorites" role="group" :aria-label="t('즐겨찾기')">
   <button v-for="item in favorites" :key="regionId(item)" :aria-current="regionId(item)===selectedId?'location':undefined" :title="parseCity(item)?.admin1" @click="choose(item)">{{favoriteName(item)}}</button>
 </div>
 <section class="current" :data-sky="motion(view.text)">
@@ -301,7 +308,7 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
     :kind="motion(view.text)" :show-plane="view.text==='구름많음'"/>
   <div class="hero"><WeatherGlyph :text="view.text" class="hero-weather"/><strong>{{temp(view.temp)}}</strong><span>{{conditionLabel(view.text)}}</span></div>
 <div class="metrics"><span>{{t('강수 확률')}} <b>{{pct(view.pop)}}</b></span><span>{{t('습도')}} <b>{{pct(view.humidity)}}</b></span><span>{{t('바람')}} <b>{{view.wind==null?'—':view.wind+' m/s'}}</b></span><span>{{t('체감')}} <b>{{temp(view.feels)}}</b></span></div></section>
-<aside v-if="result.message" role="status">{{messageLabel(result.message)}} <small v-if="result.data && now/1000-result.data.updated>=900">{{t('저장된 예보 표시')}}</small><code v-if="result.message.includes('serviceKey')">{{result.config}}</code></aside>
+<aside v-if="result.message" role="status">{{messageLabel(result.message)}} <small v-if="result.data && now-result.data.updated*1000>=refreshIntervalMs">{{t('저장된 예보 표시')}}</small><code v-if="result.message.includes('serviceKey')">{{result.config}}</code></aside>
 <AirQuality :grade="grade" :modeled="!domestic" :observation="shownAir" :message="air.message"/>
 <div class="forecast-tabs" role="tablist" :aria-label="t('예보 기간')" @keydown="tabKey">
   <button v-for="tab in tabs" :key="tab" role="tab" :id="tab+'-tab'" :aria-selected="activeTab===tab" :aria-controls="tab+'-panel'" :tabindex="activeTab===tab?0:-1" @click="selectTab(tab)">{{t(tab==='hourly'?'시간별 예보':'주간 날씨')}}</button>

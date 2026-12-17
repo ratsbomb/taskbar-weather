@@ -156,6 +156,8 @@ fn open_url(url: &str) -> Result<(), String> {
     }
     Ok(())
 }
+const FORECAST_INTERVAL_SECS: i64 = 30 * 60;
+
 fn retry(failures: u32) -> i64 {
     (60i64 << failures.saturating_sub(1).min(4)).min(900)
 }
@@ -209,7 +211,7 @@ pub async fn forecast(
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok());
         Entry {
-            next: data.as_ref().map_or(0, |s| s.updated + 900),
+            next: data.as_ref().map_or(0, |s| s.updated + FORECAST_INTERVAL_SECS),
             message: data
                 .as_ref()
                 .map_or_else(String::new, |s| s.warning.clone()),
@@ -251,7 +253,7 @@ pub async fn forecast(
                     };
                     state.data = Some(data);
                     state.failures = 0;
-                    state.next = now() + 900;
+                    state.next = now() + FORECAST_INTERVAL_SECS;
                     state.limited = false;
                 }
                 Err(e) => {
@@ -283,6 +285,16 @@ mod tests {
         persist_key(&path, "new").unwrap();
         assert!(persist_key(&path, " ").is_err());
         assert_eq!(read_key(&path).as_deref(), Some("new"));
+    }
+    #[test]
+    fn automatic_refresh_after_thirty_minutes() {
+        let entry = Entry {
+            next: 1000 + FORECAST_INTERVAL_SECS,
+            ..Entry::default()
+        };
+        assert!(!entry.due(2799, false));
+        assert!(entry.due(2800, false));
+        assert!(entry.due(1001, true));
     }
     #[test]
     fn capped_retry() {

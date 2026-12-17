@@ -257,20 +257,39 @@ try{
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
  assert.ok((await names()).every(list=>list.length===0))
  await run("document.querySelector('header nav button').click()")
+ await call('Emulation.setDeviceMetricsOverride',{width:430,height:620,deviceScaleFactor:1,mobile:false})
+ assert.equal(await run("document.querySelector('.favorites')"),null)
  await run("document.querySelector('.favorite-toggle').click()")
+ const aligned=()=>run(`(()=>{
+   const title=document.querySelector('header h1').getBoundingClientRect()
+   const toggle=document.querySelector('header h1 + .favorite-toggle').getBoundingClientRect()
+   const nav=document.querySelector('header nav').getBoundingClientRect()
+   return title.width>0 && title.right<=toggle.left && toggle.right<=nav.left &&
+     Math.abs(title.top+title.height/2-toggle.top-toggle.height/2)<1
+ })()`)
+ for(const lang of ['en','ja','ko']){
+   await run(`localStorage.setItem('weather-language','${lang}');window.dispatchEvent(new StorageEvent('storage',{key:'weather-language'}))`)
+   assert.ok(await aligned(),lang)
+ }
+ assert.match(await run("document.querySelector('.favorite-toggle').textContent"),/즐겨찾기 해제/)
  const tokyo=JSON.stringify({name:'도쿄',country_code:'JP',admin1:'도쿄도',latitude:35.69,longitude:139.69})
  await run("localStorage.setItem('region',"+JSON.stringify(tokyo)+");window.dispatchEvent(new StorageEvent('storage',{key:'region'}))")
  await run("document.querySelector('.favorite-toggle').click()")
  await run("document.documentElement.dataset.beforeReload='yes'")
  await call('Page.reload')
- for(let i=0;i<100;i++){if(await run("!document.documentElement.dataset.beforeReload && document.querySelectorAll('.favorites button').length===3"))break;await delay(100)}
+ for(let i=0;i<100;i++){if(await run("!document.documentElement.dataset.beforeReload && document.querySelectorAll('.favorites button').length===2"))break;await delay(100)}
  assert.equal(await run("document.querySelector('h1').textContent"),'도쿄')
- await run("document.querySelectorAll('.favorites button')[1].click()")
+ await run("document.querySelectorAll('.favorites button')[0].click()")
  assert.equal(await run("document.querySelector('h1').textContent"),'방배3동')
- await run("document.querySelectorAll('.favorites button')[2].click()")
+ await run("document.querySelectorAll('.favorites button')[1].click()")
  assert.equal(await run("document.querySelector('h1').textContent"),'도쿄')
  await run("document.querySelector('.favorite-toggle').click()")
- assert.equal(await run("document.querySelectorAll('.favorites button').length"),2)
+ assert.equal(await run("document.querySelectorAll('.favorites button').length"),1)
+ assert.match(await run("document.querySelector('.favorite-toggle').textContent"),/즐겨찾기 추가/)
+ const longCity=JSON.stringify({...JSON.parse(tokyo),name:'Very long city name for checking overflow'})
+ await run("localStorage.setItem('region',"+JSON.stringify(longCity)+");window.dispatchEvent(new StorageEvent('storage',{key:'region'}))")
+ assert.ok(await aligned())
+ await run("localStorage.setItem('region',"+JSON.stringify(tokyo)+");window.dispatchEvent(new StorageEvent('storage',{key:'region'}))")
  assert.equal(await run("document.querySelector('h1').textContent"),'도쿄')
  console.log('Verified saving, reopening, switching and removing favorites.')
  console.log('Verified four weather animations, cloud travel, and reduced motion in Edge.')

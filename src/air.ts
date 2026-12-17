@@ -2,6 +2,7 @@ export interface Reading {value:number|null; status:string}
 export interface Observation {station:string; timezone?:string; time:string; pm10:Reading; pm25:Reading}
 export const airKey=(id:string)=>'air-quality-v2:'+id
 export const airLifetime=60*60_000
+export const refreshIntervalMs=30*60_000
 export interface AirState {observation:Observation|null; message:string; fetched:number}
 export const emptyAir:AirState={observation:null,message:'',fetched:0}
 const grades=['좋음','보통','나쁨','매우 나쁨']

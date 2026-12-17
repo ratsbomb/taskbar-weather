@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {airGrade,visibleAir,receivedAir,readAir,airKey} from '../src/air.ts'
+import {airGrade,visibleAir,receivedAir,readAir,airKey,refreshIntervalMs,airLifetime} from '../src/air.ts'
+test('air refresh runs every half hour with a separate one-hour expiry',()=>{
+  assert.equal(refreshIntervalMs,1_800_000)
+  assert.equal(airLifetime,3_600_000)
+})
 const reading=(status,value=10)=>({status,value})
 const snapshot=(pm10,pm25)=>({observation:{pm10,pm25},message:'',fetched:1000})
 test('widget shows the worse available hourly grade in either order',()=>{
