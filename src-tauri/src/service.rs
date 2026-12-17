@@ -53,13 +53,6 @@ fn config(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     }
     Ok(path)
 }
-pub fn grid(region: &str) -> Option<[u8; 2]> {
-    match region {
-        "방배3동" | "방배1동" | "방배2동" | "방배4동" | "반포4동" => Some([60, 125]),
-        "서초2동" => Some([61, 125]),
-        _ => None,
-    }
-}
 fn read_key(path: &Path) -> Option<String> {
     let s = fs::read_to_string(path).ok()?;
     let key = serde_json::from_str::<Key>(s.trim_start_matches('\u{feff}'))
@@ -79,7 +72,11 @@ pub async fn air_quality(
             .map_err(|_| "대기질 조회 작업 실패")?;
     }
     let key = read_key(&config(&app)?).ok_or("설정 파일에 serviceKey를 입력하세요.")?;
-    tauri::async_runtime::spawn_blocking(move || crate::air::fetch(&key, city.area().5))
+    let station = city.area().station;
+    if station.is_empty() {
+        return Err("가까운 측정소가 없습니다.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || crate::air::fetch(&key, station))
         .await
         .map_err(|_| "대기질 조회 작업 실패")?
 }
@@ -169,8 +166,8 @@ impl Entry {
 }
 fn cache_file(app: &tauri::AppHandle, region: &str) -> Result<PathBuf, String> {
     let city = crate::city::City::parse(region)?;
-    let region = if grid(region).is_some() {
-        region.to_owned()
+    let region = if city.country_code == "KR" {
+        format!("KR-{}", city.area().code)
     } else {
         format!(
             "{}-{:.5}-{:.5}",
@@ -196,7 +193,6 @@ pub async fn forecast(
     force: bool,
 ) -> Result<Snapshot, String> {
     let city = crate::city::City::parse(&region)?;
-    let grid = grid(&region).unwrap_or_else(|| city.grid());
     let path = config(&app)?;
     let now = || {
         SystemTime::now()
@@ -229,7 +225,8 @@ pub async fn forecast(
             let key = key.to_string();
             match tauri::async_runtime::spawn_blocking(move || {
                 if city.country_code == "KR" {
-                    Kma(city.area()).fetch(&key, grid)
+                    let area = city.area();
+                    Kma(area).fetch(&key, area.grid)
                 } else {
                     crate::city::global(&city)
                 }
@@ -293,7 +290,10 @@ mod tests {
     }
     #[test]
     fn default_grid() {
-        assert_eq!(grid("방배3동"), Some([60, 125]));
+        assert_eq!(
+            crate::city::legacy("방배3동").map(|a| a.grid),
+            Some([60, 125])
+        );
     }
     #[test]
     fn cache_expiry_and_coalescing() {

@@ -19,11 +19,11 @@ Windows 11 작업 표시줄에서 선택한 도시의 현재 날씨와 기온을
 
 ## 도시 검색과 해외 예보
 
-설정에서 도시 이름을 입력하고 국가·행정구역을 확인해 선택한다. 도쿄는 도쿄, Tokyo, 東京로 검색할 수 있다. 검색은 Open-Meteo의 GeoNames 자료를 사용한다. 해외 날씨와 대기질은 개인 키 없이 Open-Meteo에서 조회한다. 해외 PM10·PM2.5는 CAMS 모델 추정치이며 얼굴 등급은 한국의 농도 구간을 적용한다. [도시 검색](https://open-meteo.com/en/docs/geocoding-api) · [날씨](https://open-meteo.com/en/docs) · [대기질](https://open-meteo.com/en/docs/air-quality-api)
+설정의 **국내**에서 기상청 행정구역을 읍·면·동까지 오프라인으로 검색한다. 예를 들어 `서울 서초구 방배동`을 입력하고 방배3동을 선택한다. [자료와 매핑 기준](docs/korea.md) **해외**에서는 도시 이름과 국가를 확인해 선택한다. 도쿄는 도쿄, Tokyo, 東京로 검색할 수 있다. 해외 검색은 Open-Meteo의 GeoNames 자료를 사용한다. 해외 날씨와 대기질은 개인 키 없이 Open-Meteo에서 조회한다. 해외 PM10·PM2.5는 CAMS 모델 추정치이며 얼굴 등급은 한국의 농도 구간을 적용한다. [도시 검색](https://open-meteo.com/en/docs/geocoding-api) · [날씨](https://open-meteo.com/en/docs) · [대기질](https://open-meteo.com/en/docs/air-quality-api)
 
 ## 기상청 연결
 
-팝업의 대기질은 [한국환경공단 에어코리아 대기오염정보](https://www.data.go.kr/data/15073861/openapi.do) 활용 승인이 필요하다. 동일한 공공데이터포털 키로 선택한 국내 좌표에 가까운 대표 도시의 지정 측정소에서 PM10·PM2.5 농도와 1시간 등급을 조회한다. 측정 시각은 한국 표준시이며, 날씨와 독립적으로 15분마다 갱신한다.
+팝업의 대기질은 [한국환경공단 에어코리아 대기오염정보](https://www.data.go.kr/data/15073861/openapi.do) 활용 승인이 필요하다. 동일한 공공데이터포털 키로 행정구역 대표 좌표에서 35km 이내의 가장 가까운 대상 측정소에서 PM10·PM2.5 농도와 1시간 등급을 조회한다. 측정 시각은 한국 표준시이며, 날씨와 독립적으로 15분마다 갱신한다.
 
 공공데이터포털에서 [단기예보 조회서비스](https://www.data.go.kr/data/15084084/openapi.do)와 [중기예보 조회서비스](https://www.data.go.kr/data/15059468/openapi.do)의 활용 승인을 받은 서비스 키를 사용한다. HTTP 403이 표시되면 해당 서비스의 승인과 키 적용 상태를 확인한다. 키가 없는 첫 실행에서도 위젯과 팝업을 사용할 수 있다.
 

@@ -9,17 +9,20 @@ pub struct City {
     pub longitude: f64,
     #[serde(default)]
     pub admin1: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 impl City {
     pub fn parse(region: &str) -> Result<Self, String> {
-        if crate::service::grid(region).is_some() {
+        if let Some(a) = legacy(region) {
             return Ok(Self {
                 name: region.into(),
                 country_code: "KR".into(),
-                latitude: 37.48,
-                longitude: 126.99,
-                admin1: String::new(),
+                latitude: a.lat,
+                longitude: a.lon,
+                admin1: "서울특별시 서초구".into(),
+                code: Some(a.code.into()),
             });
         }
         let city: Self = serde_json::from_str(region).map_err(|_| "지원하지 않는 지역")?;
@@ -32,74 +35,69 @@ impl City {
         }
         Ok(city)
     }
-    pub fn grid(&self) -> [u8; 2] {
-        let rad = f64::to_radians;
-        let tan = |lat: f64| (std::f64::consts::FRAC_PI_4 + rad(lat) / 2.).tan();
-        let sn = (rad(30.).cos() / rad(60.).cos()).ln() / (tan(60.) / tan(30.)).ln();
-        let factor = 6371.00877 / 5. * tan(30.).powf(sn) * rad(30.).cos() / sn;
-        let rho = factor / tan(self.latitude).powf(sn);
-        let theta = rad(self.longitude - 126.) * sn;
-        [
-            (43. + rho * theta.sin()).round() as u8,
-            (136. + factor / tan(38.).powf(sn) - rho * theta.cos()).round() as u8,
-        ]
-    }
     pub fn area(&self) -> &'static Area {
+        if let Some(code) = &self.code {
+            if let Some(a) = AREAS.iter().find(|a| a.code == code) {
+                return a;
+            }
+        }
+        // Previously saved Open-Meteo Korean cities have coordinates but no KMA ID.
+        let scale = self.latitude.to_radians().cos();
+        let distance =
+            |a: &Area| (self.latitude - a.lat).powi(2) + ((self.longitude - a.lon) * scale).powi(2);
         AREAS
             .iter()
-            .min_by(|a, b| {
-                let distance = |p: &Area| {
-                    (self.latitude - p.0).powi(2)
-                        + ((self.longitude - p.1) * self.latitude.to_radians().cos()).powi(2)
-                };
-                distance(a).total_cmp(&distance(b))
-            })
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
             .unwrap()
     }
 }
-// Representative forecast points and named AirKorea stations, selected by distance.
-pub struct Area(
-    pub f64,
-    pub f64,
-    pub &'static str,
-    pub &'static str,
-    pub &'static str,
-    pub &'static str,
-);
-const AREAS: &[Area] = &[
-    Area(37.56, 126.98, "11B00000", "11B10101", "서울", "서초구"),
-    Area(37.46, 126.70, "11B00000", "11B20201", "인천", "구월동"),
-    Area(37.26, 127.03, "11B00000", "11B20601", "수원", "인계동"),
-    Area(37.88, 127.73, "11D10000", "11D10301", "춘천", "중앙로"),
-    Area(37.75, 128.88, "11D20000", "11D20501", "강릉", "옥천동"),
-    Area(36.64, 127.49, "11C10000", "11C10301", "청주", "사천동"),
-    Area(36.35, 127.38, "11C20000", "11C20401", "대전", "둔산동"),
-    Area(
-        35.82,
-        127.15,
-        "11F10000",
-        "11F10201",
-        "전주",
-        "중앙동(전북)",
-    ),
-    Area(35.16, 126.85, "11F20000", "11F20501", "광주", "농성동"),
-    Area(34.81, 126.39, "11F20000", "21F20801", "목포", "용당동"),
-    Area(34.76, 127.66, "11F20000", "11F20401", "여수", "덕충동"),
-    Area(36.57, 128.73, "11H10000", "11H10501", "안동", "명륜동"),
-    Area(35.87, 128.60, "11H10000", "11H10701", "대구", "수창동"),
-    Area(36.02, 129.34, "11H10000", "11H10201", "포항", "장흥동"),
-    Area(35.54, 129.31, "11H20000", "11H20101", "울산", "신정동"),
-    Area(35.18, 129.08, "11H20000", "11H20201", "부산", "연산동"),
-    Area(35.23, 128.68, "11H20000", "11H20301", "창원", "명서동"),
-    Area(33.50, 126.53, "11G00000", "11G00201", "제주", "이도동"),
-    Area(33.25, 126.56, "11G00000", "11G00401", "서귀포", "동홍동"),
-];
+
+pub struct Area {
+    pub code: &'static str,
+    pub grid: [u8; 2],
+    lat: f64,
+    lon: f64,
+    pub land: &'static str,
+    pub temperature: &'static str,
+    pub point: &'static str,
+    pub station: &'static str,
+}
+
+static AREAS: std::sync::LazyLock<Vec<Area>> = std::sync::LazyLock::new(|| {
+    include_str!("../../src/korea.tsv")
+        .lines()
+        .map(|line| {
+            let f: Vec<_> = line.split('\t').collect();
+            Area {
+                code: f[0],
+                grid: [f[4].parse().unwrap(), f[5].parse().unwrap()],
+                lat: f[6].parse().unwrap(),
+                lon: f[7].parse().unwrap(),
+                land: f[8],
+                temperature: f[9],
+                point: f[10],
+                station: if f[11] == "-" { "" } else { f[11] },
+            }
+        })
+        .collect()
+});
+
+pub fn legacy(name: &str) -> Option<&'static Area> {
+    let code = match name {
+        "방배1동" => "1165060000",
+        "방배2동" => "1165061000",
+        "방배3동" => "1165062000",
+        "방배4동" => "1165062100",
+        "반포4동" => "1165058100",
+        "서초2동" => "1165052000",
+        _ => return None,
+    };
+    AREAS.iter().find(|a| a.code == code)
+}
 #[tauri::command]
 pub async fn search_cities(name: String, language: String) -> Result<Vec<City>, String> {
     let name = match name.trim() {
         "도쿄" | "東京" => "Tokyo",
-        "부산" => "Busan",
-        "서울" => "Seoul",
         other => other,
     };
     if name.chars().count() < 2 || name.len() > 250 {
@@ -121,6 +119,7 @@ pub async fn search_cities(name: String, language: String) -> Result<Vec<City>, 
             .into_iter()
             .flatten()
             .filter_map(|r| serde_json::from_value(r.clone()).ok())
+            .filter(|city: &City| city.country_code != "KR")
             .collect())
     })
     .await
@@ -150,13 +149,34 @@ pub fn global(city: &City) -> Result<Forecast, Failure> {
 mod tests {
     use super::*;
     #[test]
+    fn catalog_and_boundaries() {
+        assert_eq!(AREAS.len(), 3837);
+        assert!(AREAS.iter().all(|a| a.grid[0] > 0
+            && a.grid[1] > 0
+            && a.temperature.len() == 8
+            && (a.land.len() == 8
+                || a.temperature.starts_with("11A")
+                || a.temperature.starts_with("11E"))));
+        for (code, land, temp, station) in [
+            ("1165062000", "11B00000", "11B10101", "동작구"),
+            ("5176038000", "11D20000", "11D20201", "옥천동"),
+            ("2635051000", "11H20000", "11H20201", "좌동"),
+            ("5011025300", "11G00000", "11G00201", "애월읍"),
+            ("2872033000", "", "11A00101", "백령도"),
+            ("4794033000", "", "11E00102", ""),
+        ] {
+            let a = AREAS.iter().find(|a| a.code == code).unwrap();
+            assert_eq!((a.land, a.temperature, a.station), (land, temp, station));
+        }
+    }
+    #[test]
     fn busan_grid() {
         let city = City::parse(
             r#"{"name":"Busan","country_code":"KR","latitude":35.18,"longitude":129.08}"#,
         )
         .unwrap();
-        assert_eq!(city.grid(), [98, 76]);
-        assert_eq!(city.area().4, "부산");
+        assert_eq!(city.area().grid, [98, 76]);
+        assert_eq!(city.area().point, "부산");
         assert!(City::parse("../foo").is_err());
     }
 }

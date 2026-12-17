@@ -204,8 +204,12 @@ impl Provider for Kma {
             )
             .map(|mut v| v.remove(0))
         };
-        let land = medium("getMidLandFcst", self.0 .2);
-        let temperature = medium("getMidTa", self.0 .3);
+        let land = if self.0.land.is_empty() {
+            Ok(Value::Null)
+        } else {
+            medium("getMidLandFcst", self.0.land)
+        };
+        let temperature = medium("getMidTa", self.0.temperature);
         let warning = if [&land, &temperature]
             .iter()
             .all(|v| v.as_ref().err().is_some_and(|e| e.0 == "HTTP 403"))
@@ -233,7 +237,12 @@ impl Provider for Kma {
             land: land.unwrap_or_default(),
             temperature: temperature.unwrap_or_default(),
             mid_date: date(mid),
-            basis: format!("{} {:02}:00 KST · {}", date(short), short.hour(), self.0 .4),
+            basis: format!(
+                "{} {:02}:00 KST · {}",
+                date(short),
+                short.hour(),
+                self.0.point
+            ),
             updated: now.unix_timestamp(),
             warning,
         })
@@ -267,8 +276,9 @@ mod tests {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/weather.local.json");
         let cfg: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        let forecast = Kma(crate::city::City::parse("방배3동").unwrap().area())
-            .fetch(cfg["serviceKey"].as_str().unwrap().trim(), [60, 125])
+        let area = crate::city::City::parse("방배3동").unwrap().area();
+        let forecast = Kma(area)
+            .fetch(cfg["serviceKey"].as_str().unwrap().trim(), area.grid)
             .unwrap();
         println!(
             "KST base {} · hourly records {} · mid issue {} · partial failures [{}]",

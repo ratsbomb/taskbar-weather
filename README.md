@@ -21,7 +21,7 @@ Open **Settings** to change cities, switch languages or start the widget at Wind
 
 ## Forecasts and air quality
 
-City search uses GeoNames through Open-Meteo. Outside South Korea, forecasts use the selected city's local time and require no personal API key. PM10 and PM2.5 concentrations are CAMS model estimates. The widget grades them using Korean concentration thresholds. [City search](https://open-meteo.com/en/docs/geocoding-api) · [Weather](https://open-meteo.com/en/docs) · [Air quality](https://open-meteo.com/en/docs/air-quality-api)
+Choose **South Korea** to search the embedded KMA district list offline using Korean names. Choose **International** to search GeoNames through Open-Meteo. Outside South Korea, forecasts use the selected city's local time and require no personal API key. PM10 and PM2.5 concentrations are CAMS model estimates. The widget grades them using Korean concentration thresholds. [City search](https://open-meteo.com/en/docs/geocoding-api) · [Weather](https://open-meteo.com/en/docs) · [Air quality](https://open-meteo.com/en/docs/air-quality-api)
 
 In South Korea, the app uses Korea Meteorological Administration (KMA) forecasts and AirKorea observations. Apply for all three services through the Public Data Portal. [Short-range forecast](https://www.data.go.kr/data/15084084/openapi.do) · [Medium-range forecast](https://www.data.go.kr/data/15059468/openapi.do) · [AirKorea observations](https://www.data.go.kr/data/15073861/openapi.do)
 
@@ -32,7 +32,7 @@ Installed builds store the key in `%APPDATA%\local.weathermonitor.desktop\weathe
 ## Reading the widget
 
 - The face beside the temperature shows the worse available hourly grade for PM10 and PM2.5. Blue indicates good, green moderate, orange poor and red very poor. A gray question mark indicates unavailable data. The tooltip gives both grades and the observation time.
-- In South Korea, AirKorea readings come from the designated station for a nearby representative city and refresh independently every 15 minutes. Domestic times use Korea Standard Time.
+- In South Korea, AirKorea readings come from the nearest eligible station within 35 km of the district reference point and refresh independently every 15 minutes. Domestic times use Korea Standard Time.
 - The forecast popup remembers the last hourly or weekly tab you opened. Press Esc or click outside to close it. Taskbar animations respect the system's reduced-motion setting.
 - For KMA forecasts, the app prefers current observations for temperature, humidity and wind, and estimates wind chill in cold, windy conditions. Morning and afternoon rain chances use the highest available hourly probability for short-range forecasts and the provider's period probability for medium-range forecasts. A dash indicates missing data.
 

@@ -12,6 +12,7 @@ import DustFace from './DustFace.vue'
 import LanguageFlag from './LanguageFlag.vue'
 import {airKey,airGrade,readAir,emptyAir,type Observation} from './air'
 import {outlook, icon, motion, tone, regions, type Snapshot} from './model'
+import {searchKorea} from './korea'
 const desktop='__TAURI_INTERNALS__' in window
 const details=!desktop || getCurrentWindow().label==='details'
 const place=ref(localStorage.getItem('region') || '')
@@ -44,7 +45,7 @@ function tabKey(event:KeyboardEvent){
   document.getElementById(target+'-tab')?.focus()
 }
 const settings=ref(false), query=ref(''), enabled=ref(false), busy=ref(false)
-interface City {name:string;admin1:string;country_code:string;latitude:number;longitude:number}
+interface City {name:string;admin1:string;country_code:string;latitude:number;longitude:number;code?:string}
 function parseCity(region:string):City|null {
   try {const c=JSON.parse(region);return c && typeof c.name==='string' && typeof c.country_code==='string' && Number.isFinite(c.latitude)&&Number.isFinite(c.longitude)?c:null}catch{return null}
 }
@@ -58,7 +59,7 @@ function context(c:City){
 const favoritesKey='favorite-regions-v1'
 function regionId(region:string){
   const c=parseCity(region)
-  return c ? [c.country_code,c.latitude,c.longitude].join('/') : region
+  return c?.code ?? (c ? [c.country_code,c.latitude,c.longitude].join('/') : region)
 }
 function readFavorites():string[]{
   try{
@@ -82,7 +83,7 @@ function toggleFavorite(){
 }
 function favoriteName(region:string){
   const c=parseCity(region)
-  return c ? c.name+' · '+c.country_code : t(region)
+  return c ? c.name+' · '+(c.code && c.admin1 ? c.admin1.split(' ').at(-1) : c.country_code) : t(region)
 }
 const matches=ref<City[]>([]),searchStatus=ref('')
 const faceGuide=[
@@ -103,9 +104,13 @@ function cycleFavorite(steps:number){
   wheelCityTimer=setTimeout(()=>{showWheelCity.value=false},1500)
 }
 const pickingCity=computed(()=>settings.value || !place.value)
-watch([query,locale,pickingCity],([input,lang,open],_,onCleanup)=>{
+const overseas=ref(!domestic.value)
+const limit=ref(20)
+const choices=computed(()=>overseas.value?[]:searchKorea(query.value))
+watch([query,locale,pickingCity,overseas],([input,lang,open,global],_,onCleanup)=>{
+  limit.value=20
   matches.value=[];searchStatus.value=''
-  if(!open || input.trim().length<2 || !desktop)return
+  if(!global || !open || input.trim().length<2 || !desktop)return
   let active=true
   searchStatus.value='검색 중…'
   const timer=setTimeout(async()=>{
@@ -132,7 +137,6 @@ async function refreshAir(){
   localStorage.setItem('air-region',region)
   localStorage.setItem(airKey,JSON.stringify(air.value))
 }
-const choices=computed(()=>regions.filter(r=>('서울특별시 서초구 '+r+' '+t('서울특별시 · 서초구')+' '+t(r)).toLowerCase().includes(query.value.trim().toLowerCase())))
 const now=ref(Date.now()), result=ref<Snapshot>({data:null,message:'',config:''})
 const view=computed(()=>outlook(result.value.data,now.value))
 const temp=(n:number|null)=>n==null?'—':Math.round(n)+'°'
@@ -252,10 +256,16 @@ onUnmounted(()=>{clearTimeout(wheelCityTimer);void wheelListener?.then(stop=>sto
 
 <details class="settings-fold region-search" :open="!place">
   <summary>{{t('지역 검색')}} <small v-if="place">{{placeName}}</small></summary>
-  <div class="search-fields"><label><input v-model="query" :aria-label="t('지역 검색')" :placeholder="t('도시 또는 동 이름')"></label>
-    <button v-for="r in (place || query.trim() ? choices : [])" :key="r" @click="choose(r)">{{t('서울특별시 · 서초구')}} · {{t(r)}}</button>
+  <div class="search-fields">
+    <div class="forecast-layout">
+      <button :aria-pressed="!overseas" @click="overseas=false">{{t('국내')}}</button>
+      <button :aria-pressed="overseas" @click="overseas=true">{{t('해외')}}</button>
+    </div>
+    <label><input v-model="query" :aria-label="t('지역 검색')" :placeholder="t('도시 또는 동 이름')"></label>
+    <button v-for="r in choices.slice(0,limit)" :key="r.region" @click="choose(r.region)">{{r.label}}</button>
+    <button v-if="choices.length>limit" @click="limit+=20">{{t('더 보기')}} ({{limit}} / {{choices.length}})</button>
     <button v-for="c in matches" :key="JSON.stringify(c)" @click="choose(JSON.stringify(c))">{{c.name}} · {{context(c)}}</button>
-    <small>GeoNames · Open-Meteo</small><p v-if="searchStatus" role="status">{{t(searchStatus)}}</p><p v-else-if="query.trim().length>=2 && !choices.length && !matches.length">{{t('일치하는 지역이 없습니다.')}}</p>
+    <small>{{overseas?'GeoNames · Open-Meteo':t('기상청 행정구역 · 오프라인 검색')}}</small><p v-if="searchStatus" role="status">{{t(searchStatus)}}</p><p v-else-if="query.trim().length>=2 && !choices.length && !matches.length">{{t('일치하는 지역이 없습니다.')}}</p>
   </div>
 </details>
 <template v-if="place"><ConnectionSettings @saved="manual"/>
