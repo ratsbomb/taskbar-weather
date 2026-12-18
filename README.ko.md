@@ -17,6 +17,8 @@ Windows 11 작업 표시줄에서 선택한 도시의 현재 날씨와 기온을
 
    <img src="docs/images/london-taskbar.png" width="160" alt="구름 아이콘, 12°C, 웃는 대기질 아이콘이 표시된 런던 작업 표시줄 위젯">
 
+v0.3.12부터 설정에서 **업데이트 확인**을 누른 뒤 새 버전이 있으면 **설치 후 앱 재시작**을 선택하세요. 앱이 GitHub에 게시된 파일 크기와 SHA-256을 확인한 후 설치 프로그램을 실행합니다. 이전 버전에서는 위 설치 방법으로 한 번 업데이트하세요.
+
 ## 도시 검색과 해외 예보
 
 설정의 **국내**에서 기상청 행정구역을 읍·면·동까지 오프라인으로 검색한다. 예를 들어 `서울 서초구 방배동`을 입력하고 방배3동을 선택한다. [자료와 매핑 기준](docs/korea.md) **해외**에서는 도시 이름과 국가를 확인해 선택한다. 도쿄는 도쿄, Tokyo, 東京로 검색할 수 있다. 해외 검색은 Open-Meteo의 GeoNames 자료를 사용한다. 해외 날씨와 대기질은 개인 키 없이 Open-Meteo에서 조회한다. Open-Meteo의 PM10·PM2.5는 CAMS 모델 추정치이며 얼굴 등급은 한국의 농도 구간을 적용한다. [도시 검색](https://open-meteo.com/en/docs/geocoding-api) · [날씨](https://open-meteo.com/en/docs) · [대기질](https://open-meteo.com/en/docs/air-quality-api)

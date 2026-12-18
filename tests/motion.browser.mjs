@@ -144,8 +144,9 @@ try{
    assert.equal(await run("document.querySelector('input[type=password]').value"),'')
  }
  assert.deepEqual(await run("Array.from(document.querySelectorAll('.connection a'),a=>a.href)"),['15084084','15059468','15073861'].map(id=>'https://www.data.go.kr/data/'+id+'/openapi.do'))
- await run(`window.__updateCalls=[];window.__TAURI_INTERNALS__={invoke:async(cmd)=>{
+ await run(`window.__updateCalls=[];window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
    window.__updateCalls.push(cmd)
+   if(cmd==='install_update'){window.__version=args.version;throw Error('failed')}
    if(cmd==='check_update'){
      if(window.__offline)throw Error('offline')
      return {installed:'1.0.0',latest:'1.0.1',available:true}
@@ -156,6 +157,9 @@ try{
  assert.match(await run("document.querySelector('.update-check [role=status]').textContent"),/새 버전이 있습니다/)
  await run("document.querySelector('.update-check button:last-child').click()")
  assert.deepEqual(await run("window.__updateCalls"),['check_update','open_release'])
+ await run("document.querySelector('.update-check [role=status] + button').click()")
+ assert.equal(await run('window.__version'),'1.0.1')
+ assert.match(await run("document.querySelector('.update-check [role=status]').textContent"),/실패/)
  await run("window.__offline=true;document.querySelector('.update-check button').click()")
  assert.match(await run("document.querySelector('.update-check [role=status]').textContent"),/다시 시도/)
  await run(`(()=>{window.__keyCalls=[];window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{

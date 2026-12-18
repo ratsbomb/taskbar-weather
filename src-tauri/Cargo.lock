@@ -3745,11 +3745,12 @@ dependencies = [
 
 [[package]]
 name = "weather-monitor"
-version = "0.3.11"
+version = "0.3.12"
 dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-deskband11lib",

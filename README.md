@@ -19,6 +19,8 @@ See your city's weather and temperature in the Windows 11 taskbar. The ring show
 
 Open **Settings** to change cities, switch languages or start the widget at Windows sign-in. The interface supports English, Korean and Japanese. It follows your system language preference and falls back to English.
 
+Starting with v0.3.12, select **Check for updates** in Settings, then **Install and restart app** when a new version is available. The app checks the file size and SHA-256 against GitHub's release metadata before running the installer. For older versions, use the installer above once to upgrade.
+
 ## Forecasts and air quality
 
 Choose **South Korea** to search the embedded KMA district list offline using Korean names. Choose **International** to search GeoNames through Open-Meteo. Outside South Korea, forecasts use the selected city's local time and require no personal API key. PM10 and PM2.5 concentrations are CAMS model estimates. The widget grades them using Korean concentration thresholds. [City search](https://open-meteo.com/en/docs/geocoding-api) · [Weather](https://open-meteo.com/en/docs) · [Air quality](https://open-meteo.com/en/docs/air-quality-api)

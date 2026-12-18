@@ -112,6 +112,7 @@ fn main() {
             service::open_service,
             service::open_release,
             updates::check_update,
+            updates::install_update,
             startup,
             set_startup,
             tooltip,
@@ -130,6 +131,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            updates::clean_installers(app.handle());
             TaskbarWindowController::new(app.handle(), "widget", |app, label| {
                 let widget =
                     taskbar_window_builder(app, label, tauri::WebviewUrl::App("index.html".into()))
